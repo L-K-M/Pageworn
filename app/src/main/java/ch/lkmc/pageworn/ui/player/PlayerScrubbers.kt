@@ -40,6 +40,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -98,9 +99,9 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
 }
 
 /** The whole-book scale is slimmer and drawn in ink, so the two never read as one another. */
-private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp) {
-    SEGMENT(8.dp, 16.dp),
-    BOOK(5.dp, 12.dp),
+private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, val tag: String) {
+    SEGMENT(8.dp, 16.dp, "chapterScrubberThumb"),
+    BOOK(5.dp, 12.dp, "bookScrubberThumb"),
 }
 
 /** Where a finger holds a scrubber, on the scale it had when it was touched. */
@@ -191,8 +192,11 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
             )
         },
         thumb = {
-            // The box is the touch height; the disc is what shows.
+            // The slider lays its bar out from this box's width, so it keeps the disc's width; the
+            // square inside gives the thumb a 48 dp presence, and the disc is what shows. The
+            // slider's own gesture area is the whole bar, so the square is only a bounds node.
             Box(Modifier.size(look.thumbSize, SCRUBBER_TARGET), contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredSize(SCRUBBER_TARGET, SCRUBBER_TARGET).testTag(look.tag))
                 if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))
                 Box(Modifier.size(look.thumbSize).background(filled, CircleShape))
             }
