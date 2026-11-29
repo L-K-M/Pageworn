@@ -193,7 +193,8 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
         },
         thumb = {
             // The slider lays its bar out from this box's width, so it keeps the disc's width; the
-            // square inside is the touch target, and the disc is what shows.
+            // square inside gives the thumb a 48 dp presence, and the disc is what shows. The
+            // slider's own gesture area is the whole bar, so the square is only a bounds node.
             Box(Modifier.size(look.thumbSize, SCRUBBER_TARGET), contentAlignment = Alignment.Center) {
                 Box(Modifier.requiredSize(SCRUBBER_TARGET, SCRUBBER_TARGET).testTag(look.tag))
                 if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))

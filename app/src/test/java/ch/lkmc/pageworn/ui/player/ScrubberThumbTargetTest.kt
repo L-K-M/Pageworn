@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Each scrubber's thumb keeps a finger-sized touch target around its small visible disc. */
+/** Each scrubber's thumb keeps a 48 dp square bounds node around its small visible disc. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
 class ScrubberThumbTargetTest {
@@ -28,7 +28,7 @@ class ScrubberThumbTargetTest {
     val compose = createComposeRule()
 
     @Test
-    fun theThumbTargetIsAtLeastFortyEightDpSquare() {
+    fun theThumbKeepsAFortyEightDpSquare() {
         show()
 
         listOf("chapterScrubberThumb", "bookScrubberThumb").forEach { tag ->
