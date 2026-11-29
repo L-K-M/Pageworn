@@ -40,6 +40,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -84,8 +85,8 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
             value = "$elapsed of ${Format.clock(segmentScale.last - segmentScale.first)}",
             onSeekTo = onSeekTo,
         )
-        // The bar's round ends sit half a thumb in, and the times under them.
-        Row(Modifier.fillMaxWidth().padding(horizontal = ScrubberLook.SEGMENT.thumbSize / 2), horizontalArrangement = Arrangement.SpaceBetween) {
+        // The bar's round ends sit half the thumb's target in, and the times under them.
+        Row(Modifier.fillMaxWidth().padding(horizontal = SCRUBBER_TARGET / 2), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(elapsed, color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time)
             Text(
                 segment.target?.let { Format.remaining(segmentScale.last - it.positionMs) } ?: state.remainingText,
@@ -98,9 +99,9 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
 }
 
 /** The whole-book scale is slimmer and drawn in ink, so the two never read as one another. */
-private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp) {
-    SEGMENT(8.dp, 16.dp),
-    BOOK(5.dp, 12.dp),
+private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, val tag: String) {
+    SEGMENT(8.dp, 16.dp, "chapterScrubberThumb"),
+    BOOK(5.dp, 12.dp, "bookScrubberThumb"),
 }
 
 /** Where a finger holds a scrubber, on the scale it had when it was touched. */
@@ -191,8 +192,8 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
             )
         },
         thumb = {
-            // The box is the touch height; the disc is what shows.
-            Box(Modifier.size(look.thumbSize, SCRUBBER_TARGET), contentAlignment = Alignment.Center) {
+            // The box is the touch target, a 48 dp square; the disc is what shows.
+            Box(Modifier.size(SCRUBBER_TARGET, SCRUBBER_TARGET).testTag(look.tag), contentAlignment = Alignment.Center) {
                 if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))
                 Box(Modifier.size(look.thumbSize).background(filled, CircleShape))
             }
