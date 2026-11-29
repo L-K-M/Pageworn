@@ -85,8 +85,8 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
             value = "$elapsed of ${Format.clock(segmentScale.last - segmentScale.first)}",
             onSeekTo = onSeekTo,
         )
-        // The bar's round ends sit half the thumb's target in, and the times under them.
-        Row(Modifier.fillMaxWidth().padding(horizontal = SCRUBBER_TARGET / 2), horizontalArrangement = Arrangement.SpaceBetween) {
+        // The bar's round ends sit half a thumb in, and the times under them.
+        Row(Modifier.fillMaxWidth().padding(horizontal = ScrubberLook.SEGMENT.thumbSize / 2), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(elapsed, color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time)
             Text(
                 segment.target?.let { Format.remaining(segmentScale.last - it.positionMs) } ?: state.remainingText,
@@ -192,8 +192,10 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
             )
         },
         thumb = {
-            // The box is the touch target, a 48 dp square; the disc is what shows.
-            Box(Modifier.size(SCRUBBER_TARGET, SCRUBBER_TARGET).testTag(look.tag), contentAlignment = Alignment.Center) {
+            // The slider lays its bar out from this box's width, so it keeps the disc's width; the
+            // square inside is the touch target, and the disc is what shows.
+            Box(Modifier.size(look.thumbSize, SCRUBBER_TARGET), contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredSize(SCRUBBER_TARGET, SCRUBBER_TARGET).testTag(look.tag))
                 if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))
                 Box(Modifier.size(look.thumbSize).background(filled, CircleShape))
             }
