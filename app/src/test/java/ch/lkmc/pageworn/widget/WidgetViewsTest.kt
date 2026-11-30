@@ -8,6 +8,7 @@ import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.RemoteViews
 import android.widget.TextView
@@ -20,6 +21,7 @@ import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.CoverImage
 import ch.lkmc.pageworn.ui.model.KeyAction
 import ch.lkmc.pageworn.ui.model.StartAction
+import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
@@ -217,6 +219,7 @@ class WidgetViewsTest {
             assertWithMessage("$size: $before before, $after after").that(Math.abs(before - after)).isAtMost(ROUNDING_PX)
             assertWithMessage("$size gap").that(key.left - cover.right).isEqualTo((PAIR_GAP_DP * density).toInt())
             assertWithMessage("$size cover height").that(cover.height).isAtLeast(pair.height - (10 * density).toInt())
+            assertCoverWidth(cover, key, "$size")
         }
     }
 
@@ -253,6 +256,7 @@ class WidgetViewsTest {
                 assertWithMessage("$where: key width").that(shown.width()).isAtLeast((MIN_TARGET_DP * density).toInt())
                 assertWithMessage("$where: key inside the row").that(key.right).isAtMost(row.width - row.paddingRight)
                 assertWithMessage("$where: cover before the key").that(cover.right).isAtMost(key.left)
+                assertCoverWidth(cover, key, where)
             }
         }
     }
@@ -305,6 +309,18 @@ class WidgetViewsTest {
         },
         notice,
     )
+
+    /**
+     * The cover is as wide as its art at its height, or as the pair's row leaves it beside the key
+     * where that is less, and never collapses.
+     */
+    private fun assertCoverWidth(cover: View, key: View, where: String) {
+        val art = (cover as ImageView).drawable
+        val natural = (cover.height - cover.paddingTop - cover.paddingBottom) * art.intrinsicWidth / art.intrinsicHeight
+        val room = (cover.parent as View).width - (PAIR_GAP_DP * density).toInt() - key.width
+        assertWithMessage("$where: cover width").that(cover.width).isGreaterThan(0)
+        assertWithMessage("$where: cover width").that(cover.width).isIn(Range.closed(minOf(natural, room) - ROUNDING_PX, minOf(natural, room) + ROUNDING_PX))
+    }
 
     /** Art of the given width-to-height [aspect], as an edition stores it. */
     private fun coverFile(name: String, aspect: Float): File {
