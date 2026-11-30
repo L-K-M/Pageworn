@@ -289,6 +289,16 @@ private val MIN_RIBBON_PEEK = 8.dp
  */
 fun ribbonSpace(size: Dp): Dp = maxOf(size * RIBBON_PEEK, MIN_RIBBON_PEEK)
 
+/** The height a cover of [size] takes with the space its ribbon hangs in. */
+fun coverWithRibbon(size: Dp): Dp = size + ribbonSpace(size)
+
+/** The largest cover that fits in [height] with its ribbon space: the inverse of [coverWithRibbon]. */
+fun coverFitting(height: Dp): Dp {
+    val proportional = height / (1 + RIBBON_PEEK)
+    if (proportional * RIBBON_PEEK >= MIN_RIBBON_PEEK) return proportional
+    return (height - MIN_RIBBON_PEEK).coerceAtLeast(0.dp)
+}
+
 /** Binds flat art as a book: a crease beside the spine, and light along the top and fore edges. */
 private fun DrawScope.bindEdges() {
     val spine = size.width * 0.075f
