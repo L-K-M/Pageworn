@@ -14,13 +14,13 @@ The plan changed in the same change: the [interface specification](../02-interfa
 |---|---|---|
 | Player | One centred column of equal rows on the paper, a cover fixed at half the width, and wide gaps wherever height was spare | Three groups. The book: a cover that takes the height the page leaves, up to 62% of the width and 264 dp, in a pool of lamplight, then the title in balanced lines and the author in small capitals. Its place: a pencilled rule with a diamond, the chapter in italic, and both scales with their times close under them and beads from the key faces as thumbs. The deck: a raised sheet at the foot with the keys and, in the same three columns, the utilities between pencil rules. |
 | Library | Heading, an outlined selector field labelled Library, search, then a line for Sort alone | Heading, search, then one line with the library at its start and Sort at its end. The selector names the library and opens a sheet of radio choices, like Sort. |
-| Now reading, compact | The cover centred in whatever width the key left, so it floated apart from a key at the far edge | Cover and key with even space before, between and after them, at every width the arrangement takes |
+| Now reading, compact | The cover centred in whatever width the key left, so it floated apart from a key at the far edge | Cover and key centred as one pair, 14 dp apart, at every width the arrangement takes. Where the height would make the cover wider than the row allows, the cover gives way and the key keeps its 48 dp. |
 
 At 115% text on a 411 × 914 dp phone, the space above Library's first row shrank by about 77 dp.
 
 | Player | Library | Now reading at 2 × 1 |
 |---|---|---|
-| ![The player with the cover above the title block, the scales, and the deck of keys and utilities](../evidence/design-player-115-api37.png) | ![Library with search, then the library and Sort on one line](../evidence/design-library-115-api37.png) | ![The compact widget with the cover and Play key evenly spaced](../evidence/design-widget-compact-2x1-api37.png) |
+| ![The player with the cover above the title block, the scales, and the deck of keys and utilities](../evidence/design-player-115-api37.png) | ![Library with search, then the library and Sort on one line](../evidence/design-library-115-api37.png) | ![The compact widget with the cover and Play key centred as a pair](../evidence/design-widget-compact-2x1-api37.png) |
 
 The player and Library were captured at 115% text and the widget at 100%, on the API 37 emulator with demo books.
 
@@ -31,7 +31,7 @@ The player and Library were captured at 115% text and the widget at 100%, on the
 - `ui/player/PlayerScrubbers.kt`: the beads are `pw_key_oxblood` at 20 dp and `pw_key_ivory_round` at 14 dp. Each line of times rises 12 dp into the touch height below its bar, which keeps its full 48 dp.
 - `ui/theme/Theme.kt` adds the byline (Spectral Medium, `smcp` and `c2sc`, which the bundled Spectral has) and the italic chapter line.
 - `ui/library/LibraryControls.kt` holds the line under search and the selector. When the two controls do not fit side by side, Sort takes a line of its own, still at the end.
-- `res/layout/pw_widget_reading_compact.xml` puts three equal spaces around the cover and the key. `WidgetViews` hides them while a notice shows, so the notice keeps the whole width beside the key, as before.
+- `res/layout/pw_widget_reading_compact.xml` centres the cover and the key in a row that wraps them. The cover is that row's weighted child: it keeps the width its height gives it until the row runs out of room, and then it gives way, so the key always keeps its room. A first version spaced the two evenly with weighted spaces, which let a tall widget or wide art push the key out (round 1 of the automated review). `theCompactKeyKeepsItsRoomBesideAnyCover` failed on that version and passes now. A notice still takes the cover's room beside the key.
 
 The status line under search, when the server cannot be reached, is unchanged. Its action still takes a line of its own.
 
@@ -42,12 +42,12 @@ JDK 21, AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.09.00, Robolectric 4.18.1. Th
 | Check | Target | Result |
 |---|---|---|
 | New: `PlayerPageFitTest` (the fitting rule), `PlayerLayoutTest` (a large cover with the deck in view, a long title shrinking the cover, 200% text scrolling to the deck), `LibraryControlsTest` (one line, the order's own line at 320 dp and 200% text, one library, the selector's sheet), and two compact spacing cases in `WidgetViewsTest` | Robolectric API 34 | Passed |
-| JVM tests and the debug APK, `scripts/build.sh` | Host | 516 tests, none failed or skipped |
+| JVM tests and the debug APK, `scripts/build.sh` | Host | 518 tests, none failed or skipped |
 | Lint, `:app:lintDebug`, and the androidTest compile | Host | Lint: 0 errors and 56 warnings, none on a changed line. The androidTest sources compile. |
 | UI device suite (`ch.lkmc.pageworn.ui`) | API 37 emulator | 32 tests: 31 passed and `ConnectFlowTest` skipped itself without a test server. After the last refactor `PlayerScreenTest`, `VisualChecksTest`, `LargeTextScreensTest` and `DestinationStatesTest` ran again: 13 of 13 passed. |
 | By eye: the player at 100%, 115% and 200% text, with a running sleep timer, in landscape and at 320 dp; Library at 115% with two libraries, and at 320 dp at 100% and 200% | API 37 emulator | As described in section 1. In landscape the page scrolls to the deck, as before. |
-| Now reading placed from the launcher's picker and resized to 2 × 1 | API 37 emulator, Pixel launcher | The compact arrangement, cover and key evenly spaced |
-| Compact arrangement drawn at 110 × 57, 150 × 70, 190 × 86, 230 × 70 and 300 × 64 dp, with art, a cloth cover and a notice | Robolectric native graphics | Even spacing at each size. The notice keeps the width beside the key. |
+| Now reading placed from the launcher's picker and resized to 2 × 1 | API 37 emulator, Pixel launcher | The compact arrangement, cover and key centred as a pair |
+| Compact arrangement drawn at 110 × 57, 110 × 138, 144 × 120, 150 × 70, 190 × 86 and 300 × 64 dp, with art, a cloth cover and a notice | Robolectric native graphics | A centred pair at each size, with the whole key in view. The notice keeps the width beside the key. |
 
 ## 4. Pending owner checks
 
