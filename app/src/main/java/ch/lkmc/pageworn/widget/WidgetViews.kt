@@ -111,6 +111,8 @@ class WidgetViews(private val context: Context, private val openPlayer: PendingI
 
         val hasNotice = state.notice != null
         for (line in PROGRESS_VIEWS) views.setViewVisibility(line, visibleIf(!hasNotice))
+        // The compact arrangement spaces its book and key evenly; a notice needs that room.
+        for (space in SPACE_VIEWS) views.setViewVisibility(space, visibleIf(!hasNotice))
         views.setViewVisibility(R.id.widget_notice, visibleIf(hasNotice))
         val notice = state.notice?.let { if (layout.showsWholeNotice(fontScale)) it else firstSentence(it) }
         views.setTextViewText(R.id.widget_notice, notice.orEmpty())
@@ -240,6 +242,7 @@ class WidgetViews(private val context: Context, private val openPlayer: PendingI
         const val NOTICE_BESIDE_BOOKS_HEIGHT = 36f
         const val NOTICE_ALONE_HEIGHT = 56f
         val PROGRESS_VIEWS = intArrayOf(R.id.widget_progress, R.id.widget_segment_row)
+        val SPACE_VIEWS = intArrayOf(R.id.widget_space_start, R.id.widget_space_middle, R.id.widget_space_end)
         val KEY_VIEWS = intArrayOf(R.id.widget_toggle, R.id.widget_back, R.id.widget_forward, R.id.widget_key_row)
     }
 }

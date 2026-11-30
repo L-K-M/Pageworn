@@ -199,6 +199,32 @@ class WidgetViewsTest {
         assertThat(pictures(views.reading(reading()))).hasSize(1)
     }
 
+    /** The owner found the smallest arrangement unbalanced: its book floated apart from its key. */
+    @Test
+    fun theCompactArrangementSpacesItsBookAndKeyEvenly() {
+        for (size in listOf(SizeF(110f, 57f), SizeF(190f, 86f), SizeF(300f, 64f))) {
+            val root = measured(views.reading(reading(), ReadingLayout.COMPACT), size)
+            val cover = root.findViewById<View>(R.id.widget_cover)
+            val key = root.findViewById<View>(R.id.widget_toggle)
+            val row = cover.parent as View
+
+            val spaces = listOf(cover.left - row.paddingLeft, key.left - cover.right, row.width - row.paddingRight - key.right)
+            assertWithMessage("$size: $spaces").that(spaces.max() - spaces.min()).isAtMost(ROUNDING_PX)
+            assertWithMessage("$size cover height").that(cover.height).isAtLeast(row.height - (10 * density).toInt())
+        }
+    }
+
+    @Test
+    fun aCompactNoticeTakesTheBooksRoomAndItsSpace() {
+        val root = measured(views.reading(reading(Copy.PLAY_DID_NOT_START), ReadingLayout.COMPACT), ReadingLayout.COMPACT.minimum(1f))
+        val notice = root.findViewById<View>(R.id.widget_notice)
+        val key = root.findViewById<View>(R.id.widget_toggle)
+        val row = notice.parent as View
+
+        assertThat(notice.isDrawn()).isTrue()
+        assertThat(notice.width + key.width).isAtLeast(row.width - row.paddingLeft - row.paddingRight - (4 * density).toInt() - ROUNDING_PX)
+    }
+
     @Test
     fun theLauncherPicksAnArrangementByTheWidgetsSize() {
         val sized = views.reading(reading())

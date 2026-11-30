@@ -115,7 +115,7 @@ The widgets are the same book on the home screen: paper, page edges over green c
 
 | Arrangement | Least size at normal type | Shows |
 |---|---|---|
-| Compact | 110 × 57 | Cover and Play or Pause |
+| Compact | 110 × 57 | Cover and Play or Pause, with even space before, between and after them |
 | Square | 120 × 139 | Cover, title, segment, both bars and Play or Pause |
 | Strip | 240 × 77 | The same, in a row |
 | Player | 250 × 157 | Adds the time left in the segment, the book line and both skips |
