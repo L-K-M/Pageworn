@@ -24,13 +24,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -64,8 +60,6 @@ import ch.lkmc.pageworn.ui.components.StatusLineView
 import ch.lkmc.pageworn.ui.components.TextAction
 import ch.lkmc.pageworn.ui.components.TransferIndicator
 import ch.lkmc.pageworn.ui.components.feedbackClickable
-import ch.lkmc.pageworn.ui.components.paperFieldColors
-import ch.lkmc.pageworn.ui.components.rememberTapSound
 import ch.lkmc.pageworn.ui.model.CatalogAction
 import ch.lkmc.pageworn.ui.model.CatalogRow
 import ch.lkmc.pageworn.ui.model.Copy
@@ -92,18 +86,9 @@ fun LibraryScreen(state: LibraryUiState, listState: LazyListState, onQueryChange
         LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
             item(key = "heading") { SectionHeader(state.heading, onOpenSettings) }
             if (state.showSelectorAndSearch) {
-                if (state.libraries.size > 1) item(key = "selector") {
-                    var expanded by remember { mutableStateOf(false) }
-                    val sound = rememberTapSound()
-                    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { sound(); expanded = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                        OutlinedTextField(value = state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.name ?: "Choose library", onValueChange = {}, readOnly = true, label = { Text("Library") }, trailingIcon = { PencilIcon(R.drawable.pw_pencil_collapse, null, 20.dp) }, shape = RoundedCornerShape(12.dp), colors = paperFieldColors(), modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable))
-                        ExposedDropdownMenu(expanded, onDismissRequest = { expanded = false }, shape = RoundedCornerShape(12.dp), containerColor = PagewornTheme.colors.raisedSheet) {
-                            state.libraries.forEach { choice -> DropdownMenuItem(text = { Text(choice.name, style = PagewornTheme.type.author) }, onClick = { sound(); expanded = false; onSelectLibrary(choice.id) }) }
-                        }
-                    }
-                }
                 item(key = "search") { SearchField(state.query, onQueryChange) }
-                item(key = "sort") { LibrarySortControl(state.sort, onSelectSort) }
+                // The library and the order share one line under the search field.
+                item(key = "controls") { LibraryControls(state.libraries, state.selectedLibraryId, state.sort, onSelectLibrary, onSelectSort) }
             }
             state.status?.let { line -> item(key = "status") { StatusLineView(line, onAction) } }
             if (state.empty != null) item(key = "empty") { EmptyStateView(state.empty, onAction) }
