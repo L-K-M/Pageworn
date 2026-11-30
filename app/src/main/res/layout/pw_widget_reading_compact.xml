@@ -12,19 +12,29 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@drawable/pw_widget_paper">
+        android:background="@drawable/pw_widget_paper"
+        android:paddingHorizontal="6dp">
 
+        <!-- Book and key stand together as one pair, centred in whatever width the widget has.
+             The cover takes its width from its height, but the key's room comes first: in a row
+             that wraps its content, a weighted child keeps its own width until the row runs out,
+             and then gives way, so a tall widget or wide art shrinks the cover, never the key. A
+             notice takes the book's room. The key keeps the full height it needs at the least size. -->
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="6dp">
+            android:layout_gravity="center"
+            android:gravity="center_vertical">
 
             <ImageView
                 android:id="@+id/widget_cover"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:layout_marginTop="4dp"
+                android:layout_marginEnd="14dp"
+                android:layout_marginBottom="4dp"
+                android:adjustViewBounds="true"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter"
                 android:src="@drawable/pw_cover_cloth" />

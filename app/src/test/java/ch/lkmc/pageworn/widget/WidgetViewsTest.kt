@@ -1,11 +1,14 @@
 package ch.lkmc.pageworn.widget
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Rect
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.RemoteViews
 import android.widget.TextView
@@ -18,8 +21,10 @@ import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.CoverImage
 import ch.lkmc.pageworn.ui.model.KeyAction
 import ch.lkmc.pageworn.ui.model.StartAction
+import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -199,6 +204,74 @@ class WidgetViewsTest {
         assertThat(pictures(views.reading(reading()))).hasSize(1)
     }
 
+    /** The owner found the smallest arrangement unbalanced: its book floated apart from its key. */
+    @Test
+    fun theCompactArrangementCentresItsBookAndKeyAsOnePair() {
+        for (size in listOf(SizeF(110f, 57f), SizeF(190f, 86f), SizeF(300f, 64f))) {
+            val root = measured(views.reading(reading(), ReadingLayout.COMPACT), size)
+            val cover = root.findViewById<View>(R.id.widget_cover)
+            val key = root.findViewById<View>(R.id.widget_toggle)
+            val pair = cover.parent as View
+            val paper = pair.parent as View
+
+            val before = pair.left - paper.paddingLeft
+            val after = paper.width - paper.paddingRight - pair.right
+            assertWithMessage("$size: $before before, $after after").that(Math.abs(before - after)).isAtMost(ROUNDING_PX)
+            assertWithMessage("$size gap").that(key.left - cover.right).isEqualTo((PAIR_GAP_DP * density).toInt())
+            assertWithMessage("$size cover height").that(cover.height).isAtLeast(pair.height - (10 * density).toInt())
+            assertCoverWidth(cover, key, "$size")
+        }
+    }
+
+    @Test
+    fun aCompactNoticeTakesTheBooksRoom() {
+        val root = measured(views.reading(reading(Copy.PLAY_DID_NOT_START), ReadingLayout.COMPACT), ReadingLayout.COMPACT.minimum(1f))
+        val notice = root.findViewById<View>(R.id.widget_notice)
+        val key = root.findViewById<View>(R.id.widget_toggle)
+        val paper = (notice.parent as View).parent as View
+
+        assertThat(notice.isDrawn()).isTrue()
+        assertThat(notice.width + key.width).isAtLeast(paper.width - paper.paddingLeft - paper.paddingRight - (4 * density).toInt() - ROUNDING_PX)
+    }
+
+    /**
+     * A tall compact widget, or wide art, gives the cover more height than the row has width for
+     * it. The key is the widget's main action, so the cover gives way and the key keeps its room.
+     */
+    @Test
+    fun theCompactKeyKeepsItsRoomBesideAnyCover() {
+        val covers = mapOf("square" to 1f, "wide" to 2f, "tall" to 2f / 3f)
+        val sizes = listOf(SizeF(110f, 57f), SizeF(110f, 138f), SizeF(120f, 138f), SizeF(144f, 120f), SizeF(150f, 70f), SizeF(239f, 138f), SizeF(400f, 60f))
+        for ((name, aspect) in covers) {
+            val state = reading().copy(face = face(0).copy(cover = CoverImage.Local(coverFile(name, aspect))))
+            for (size in sizes) {
+                val root = measured(views.reading(state, ReadingLayout.COMPACT), size)
+                val key = root.findViewById<View>(R.id.widget_toggle)
+                val cover = root.findViewById<View>(R.id.widget_cover)
+                val row = key.parent as View
+                val where = "$name cover at $size"
+
+                val shown = Rect()
+                assertWithMessage("$where: key on screen").that(key.getGlobalVisibleRect(shown)).isTrue()
+                assertWithMessage("$where: key width").that(shown.width()).isAtLeast((MIN_TARGET_DP * density).toInt())
+                assertWithMessage("$where: key inside the row").that(key.right).isAtMost(row.width - row.paddingRight)
+                assertWithMessage("$where: cover before the key").that(cover.right).isAtMost(key.left)
+                assertCoverWidth(cover, key, where)
+            }
+        }
+    }
+
+    @Test
+    fun aCompactNoticeTakesTheBooksRoomAndItsSpace() {
+        val root = measured(views.reading(reading(Copy.PLAY_DID_NOT_START), ReadingLayout.COMPACT), ReadingLayout.COMPACT.minimum(1f))
+        val notice = root.findViewById<View>(R.id.widget_notice)
+        val key = root.findViewById<View>(R.id.widget_toggle)
+        val row = notice.parent as View
+
+        assertThat(notice.isDrawn()).isTrue()
+        assertThat(notice.width + key.width).isAtLeast(row.width - row.paddingLeft - row.paddingRight - (4 * density).toInt() - ROUNDING_PX)
+    }
+
     @Test
     fun theLauncherPicksAnArrangementByTheWidgetsSize() {
         val sized = views.reading(reading())
@@ -236,6 +309,25 @@ class WidgetViewsTest {
         },
         notice,
     )
+
+    /**
+     * The cover is as wide as its art at its height, or as the pair's row leaves it beside the key
+     * where that is less, and never collapses.
+     */
+    private fun assertCoverWidth(cover: View, key: View, where: String) {
+        val art = (cover as ImageView).drawable
+        val natural = (cover.height - cover.paddingTop - cover.paddingBottom) * art.intrinsicWidth / art.intrinsicHeight
+        val room = (cover.parent as View).width - (PAIR_GAP_DP * density).toInt() - key.width
+        assertWithMessage("$where: cover width").that(cover.width).isGreaterThan(0)
+        assertWithMessage("$where: cover width").that(cover.width).isIn(Range.closed(minOf(natural, room) - ROUNDING_PX, minOf(natural, room) + ROUNDING_PX))
+    }
+
+    /** Art of the given width-to-height [aspect], as an edition stores it. */
+    private fun coverFile(name: String, aspect: Float): File {
+        val height = 600
+        val art = Bitmap.createBitmap((height * aspect).toInt(), height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(0x23, 0x38, 0x31)) }
+        return File(app.cacheDir, "cover-$name.png").apply { outputStream().use { art.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
 
     private fun face(index: Int) =
         BookFace(BookKey("profile", "item-$index"), if (index == 0) "The Night Orchard" else "Book $index", "Elin Ward", CoverImage.Cloth)
@@ -319,5 +411,7 @@ class WidgetViewsTest {
         const val ROUNDING_PX = 2
         const val NOTICE_DP = 12f
         const val ENLARGED = 1.2f
+        /** Between the compact arrangement's cover and its key. */
+        const val PAIR_GAP_DP = 14f
     }
 }

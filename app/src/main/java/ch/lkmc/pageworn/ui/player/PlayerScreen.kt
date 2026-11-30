@@ -1,29 +1,39 @@
 package ch.lkmc.pageworn.ui.player
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +43,20 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,9 +65,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.lkmc.pageworn.R
 import ch.lkmc.pageworn.core.sleep.SleepLength
@@ -59,22 +84,68 @@ import ch.lkmc.pageworn.ui.components.RadioRow
 import ch.lkmc.pageworn.ui.components.SkipKey
 import ch.lkmc.pageworn.ui.components.TapFeel
 import ch.lkmc.pageworn.ui.components.TextAction
+import ch.lkmc.pageworn.ui.components.coverFitting
+import ch.lkmc.pageworn.ui.components.coverWithRibbon
 import ch.lkmc.pageworn.ui.components.feedbackClickable
 import ch.lkmc.pageworn.ui.components.paperBackground
+import ch.lkmc.pageworn.ui.model.BookFace
 import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.Format
 import ch.lkmc.pageworn.ui.model.KeyAction
 import ch.lkmc.pageworn.ui.model.PlayerUiState
-import ch.lkmc.pageworn.ui.state.PlayerStates
 import ch.lkmc.pageworn.ui.model.SleepUi
 import ch.lkmc.pageworn.ui.model.StartAction
+import ch.lkmc.pageworn.ui.state.PlayerStates
+import ch.lkmc.pageworn.ui.theme.LocalHighContrast
 import ch.lkmc.pageworn.ui.theme.PagewornTheme
 
 private enum class PlayerSheet { SPEED, SEGMENTS, SLEEP }
 
+/** The deck's padding: above the keys, below the utilities and between them. A short page closes it up. */
+private enum class DeckSpacing(val top: Dp, val bottom: Dp, val beforeUtilities: Dp) {
+    REGULAR(16.dp, 8.dp, 12.dp),
+    CLOSE(10.dp, 4.dp, 6.dp),
+}
+
+/** Whether a utility keeps the line under its label, where Sleep shows its timer, when it is empty. */
+private enum class TargetLine { KEPT, WHEN_SET }
+
 private const val ROWS_ABOVE_CURRENT = 2
 private val UTILITY_SHAPE = RoundedCornerShape(12.dp)
 private val UTILITY_ICON = 28.dp
+
+/** Below this height, less the navigation bar, the Play key takes its smaller size and the deck closes up. */
+private val SHORT_PAGE = 700.dp
+private val NARROW_PAGE = 360.dp
+/** The widest the title, the scales and the keys are set, centred in a landscape or tablet window. */
+private val CONTENT_WIDTH = 560.dp
+
+/** The cover's least side, on a short screen or with large type, and the most it grows to on a tall one. */
+private val MIN_COVER = 112.dp
+private val MAX_COVER = 264.dp
+/** The share of the page's width the cover may take. */
+private const val COVER_SHARE = 0.62f
+/** How far the lamplight reaches from the cover's centre, as a share of its side. */
+private const val LAMPLIGHT_REACH = 0.95f
+/** The light's height as a share of its width. */
+private const val LAMPLIGHT_FLATTEN = 0.62f
+
+private const val TITLE_LINES = 3
+private const val SEGMENT_LINES = 2
+
+private const val ORNAMENT_SHARE = 0.6f
+private val ORNAMENT_HEIGHT = 8.dp
+private val ORNAMENT_DIAMOND = 6.dp
+private val ORNAMENT_CLEARANCE = 6.dp
+private const val ORNAMENT_ALPHA = 0.55f
+
+private val DECK_CORNER = 28.dp
+private val DECK_SHAPE = RoundedCornerShape(topStart = DECK_CORNER, topEnd = DECK_CORNER)
+private val DECK_LIFT = 10.dp
+private val DECK_INSET = 8.dp
+private const val DECK_EDGE_ALPHA = 0.25f
+
+internal const val PLAYER_COVER_TAG = "playerCover"
 
 /** Preview hook for the documented night sheet; production starts with all sheets closed. */
 val LocalPreviewSleepSheet = staticCompositionLocalOf { false }
@@ -85,55 +156,53 @@ fun PlayerScreen(state: PlayerUiState, onCollapse: () -> Unit, onPlayPause: (Key
     val previewSleep = LocalPreviewSleepSheet.current
     var sheet by rememberSaveable(state.face.key.mediaId) { mutableStateOf<PlayerSheet?>(if (previewSleep) PlayerSheet.SLEEP else null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    BoxWithConstraints(Modifier.fillMaxSize().paperBackground().statusBarsPadding().navigationBarsPadding()) {
-        val short = maxHeight < 700.dp
-        val narrow = maxWidth < 360.dp
-        val coverSize = if (short) 136.dp else minOf(maxWidth * .5f, 200.dp)
-        val playSize = if (short || narrow) 68.dp else 80.dp
-        val skipWidth = if (narrow) 66.dp else 80.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                PencilButton(onClick = onCollapse) { PencilIcon(R.drawable.pw_pencil_collapse, "Collapse player", 24.dp) }
-            }
-            BookCover(state.face, coverSize, showRibbon = state.hasPlace)
-            Text(state.face.title, Modifier.padding(top = if (short) 10.dp else 16.dp).semantics { heading() }, color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.playerTitle, textAlign = TextAlign.Center)
-            state.face.author?.let { Text(it, Modifier.padding(top = 2.dp), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.author.copy(fontSize = PagewornTheme.type.rowTitle.fontSize), textAlign = TextAlign.Center) }
-            state.failureMessage?.let {
-                Text(it, Modifier.padding(top = 8.dp), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.status)
-                TextAction(Copy.REPAIR_DOWNLOAD, onClick = onRepair)
-            }
-            state.playNotice?.let {
-                Text(it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.status)
-                // The Play key is the copy table's "Play again"; Dismiss is the other way out.
-                TextAction(Copy.DISMISS, onClick = onDismissPlayNotice)
-            }
-            state.continuityChoice?.let {
-                Text("Previous position: ${it.previousPositionText} · New duration: ${it.newDurationText}", Modifier.padding(top = 8.dp), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.status)
-                TextAction(Copy.USE_PREVIOUS_POSITION, onClick = onUsePreviousPosition)
-                TextAction(Copy.START_OVER, onClick = onStartOver)
-            }
-            PaperRule(Modifier.fillMaxWidth(.78f).padding(top = 12.dp, bottom = 10.dp))
-            Text(state.segmentLine, color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.author, textAlign = TextAlign.Center)
-            PlayerScrubbers(state, onSeekTo, Modifier.padding(top = 4.dp))
-            // Spare height opens up around the keys, as on the drawn player.
-            Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                SkipKey(back = true, width = skipWidth, onClick = onSkipBack, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason)
-                PlayPauseKey(state.showsPause, state.face.title, playSize, starting = state.starting, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason, start = StartAction.of(state.hasPlace, state.finished), onClick = onPlayPause)
-                SkipKey(back = false, width = skipWidth, onClick = onSkipForward, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason)
-            }
-            @Composable fun utilities() {
-                Utility("Speed", "Playback speed, ${Format.spokenSpeed(state.speed)}", onClick = { sheet = PlayerSheet.SPEED }) {
-                    if (state.speed == 1f) PencilIcon(R.drawable.pw_pencil_speed_1x, null, UTILITY_ICON)
-                    else Text(Format.speed(state.speed), color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.sheetTitle.copy(fontStyle = FontStyle.Italic))
+    // The deck runs on under the navigation bar, so only the sides of the page keep clear of it.
+    BoxWithConstraints(Modifier.fillMaxSize().paperBackground().statusBarsPadding().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))) {
+        val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+        val short = maxHeight - navigation < SHORT_PAGE
+        val narrow = maxWidth < NARROW_PAGE
+        val face = state.face
+        val hasPlace = state.hasPlace
+        PlayerPage(
+            viewport = maxHeight,
+            minCover = MIN_COVER,
+            maxCover = minOf(maxWidth * COVER_SHARE, MAX_COVER),
+            coverHeight = ::coverWithRibbon,
+            coverSide = ::coverFitting,
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            head = {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                    PencilButton(onClick = onCollapse) { PencilIcon(R.drawable.pw_pencil_collapse, "Collapse player", 24.dp) }
                 }
-                Utility(state.segmentsLabel, state.segmentsLabel, onClick = { sheet = PlayerSheet.SEGMENTS }) { PencilIcon(R.drawable.pw_pencil_chapters, null, UTILITY_ICON) }
-                Utility("Sleep", state.sleep.utilityDescription, target = state.sleep.shortTarget, onClick = { sheet = PlayerSheet.SLEEP }) { PencilIcon(R.drawable.pw_pencil_sleep, null, UTILITY_ICON) }
-            }
-            Spacer(Modifier.weight(1f))
-            if (LocalDensity.current.fontScale >= 1.5f) Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) { utilities() }
-            else Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) { utilities() }
-        }
+            },
+            cover = { side -> LampLitCover(face, hasPlace, side) },
+            book = { TitleBlock(state, onRepair, onDismissPlayNotice, onUsePreviousPosition, onStartOver) },
+            place = {
+                Column(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Ornament(Modifier.fillMaxWidth(ORNAMENT_SHARE))
+                    Text(state.segmentLine, Modifier.padding(top = 8.dp), color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.segmentLine, textAlign = TextAlign.Center, maxLines = SEGMENT_LINES, overflow = TextOverflow.Ellipsis)
+                    PlayerScrubbers(state, onSeekTo)
+                }
+            },
+            deck = {
+                val spacing = if (short) DeckSpacing.CLOSE else DeckSpacing.REGULAR
+                Deck(spacing) {
+                    Row(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth().padding(horizontal = DECK_INSET), verticalAlignment = Alignment.CenterVertically) {
+                        val skipWidth = if (narrow) 66.dp else 80.dp
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            SkipKey(back = true, width = skipWidth, onClick = onSkipBack, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason)
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            PlayPauseKey(state.showsPause, face.title, if (short || narrow) 68.dp else 80.dp, starting = state.starting, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason, start = StartAction.of(hasPlace, state.finished), onClick = onPlayPause)
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            SkipKey(back = false, width = skipWidth, onClick = onSkipForward, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason)
+                        }
+                    }
+                    Utilities(state, spacing) { sheet = it }
+                }
+            },
+        )
     }
     when (sheet) {
         PlayerSheet.SPEED -> PaperSheet("Speed", sheetState, { sheet = null }) { SpeedSheet(state.speed) { onSelectSpeed(it); sheet = null } }
@@ -143,13 +212,138 @@ fun PlayerScreen(state: PlayerUiState, onCollapse: () -> Unit, onPlayPause: (Key
     }
 }
 
+/**
+ * The cover in a pool of lamplight on the page. The space its ribbon hangs in stays whether or
+ * not a place is saved, so the page does not move when one is.
+ */
 @Composable
-private fun Utility(label: String, description: String, target: String? = null, onClick: () -> Unit, icon: @Composable () -> Unit) {
-    Column(Modifier.heightIn(min = 60.dp).widthIn(min = 48.dp).clip(UTILITY_SHAPE).feedbackClickable(Role.Button, TapFeel.LIGHT) { onClick() }.semantics { contentDescription = description }.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        icon()
-        Text(label, color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.ribbonLabel)
+private fun LampLitCover(face: BookFace, hasPlace: Boolean, side: Dp) {
+    val light = PagewornTheme.colors.raisedSheet
+    val lit = !LocalHighContrast.current
+    Box(
+        Modifier.size(side, coverWithRibbon(side)).testTag(PLAYER_COVER_TAG).drawBehind {
+            if (!lit) return@drawBehind
+            val centre = Offset(size.width / 2, side.toPx() / 2)
+            val reach = side.toPx() * LAMPLIGHT_REACH
+            // Flattened, so the light fades out before the top of the page, which clips it.
+            scale(scaleX = 1f, scaleY = LAMPLIGHT_FLATTEN, pivot = centre) {
+                drawCircle(Brush.radialGradient(listOf(light, light.copy(alpha = 0f)), centre, reach), reach, centre)
+            }
+        },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        BookCover(face, side, showRibbon = hasPlace)
+    }
+}
+
+/** Title, byline, and what the book is waiting on, like the lines of a title page. */
+@Composable
+private fun TitleBlock(state: PlayerUiState, onRepair: () -> Unit, onDismissPlayNotice: () -> Unit, onUsePreviousPosition: () -> Unit, onStartOver: () -> Unit) {
+    val colors = PagewornTheme.colors
+    Column(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(state.face.title, Modifier.semantics { heading() }, color = colors.primaryInk, style = PagewornTheme.type.playerTitle.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis)
+        state.face.author?.let { Text(it, Modifier.padding(top = 4.dp), color = colors.secondaryInk, style = PagewornTheme.type.byline, textAlign = TextAlign.Center) }
+        state.failureMessage?.let {
+            Text(it, Modifier.padding(top = 8.dp), color = colors.secondaryInk, style = PagewornTheme.type.status, textAlign = TextAlign.Center)
+            TextAction(Copy.REPAIR_DOWNLOAD, onClick = onRepair)
+        }
+        state.playNotice?.let {
+            Text(it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.secondaryInk, style = PagewornTheme.type.status, textAlign = TextAlign.Center)
+            // The Play key is the copy table's "Play again"; Dismiss is the other way out.
+            TextAction(Copy.DISMISS, onClick = onDismissPlayNotice)
+        }
+        state.continuityChoice?.let {
+            Text("Previous position: ${it.previousPositionText} · New duration: ${it.newDurationText}", Modifier.padding(top = 8.dp), color = colors.secondaryInk, style = PagewornTheme.type.status, textAlign = TextAlign.Center)
+            TextAction(Copy.USE_PREVIOUS_POSITION, onClick = onUsePreviousPosition)
+            TextAction(Copy.START_OVER, onClick = onStartOver)
+        }
+    }
+}
+
+/** A pencilled rule broken by a small diamond, as between the sections of a chapter. */
+@Composable
+private fun Ornament(modifier: Modifier = Modifier) {
+    val ink = PagewornTheme.colors.secondaryInk.copy(alpha = if (LocalHighContrast.current) 1f else ORNAMENT_ALPHA)
+    Canvas(modifier.height(ORNAMENT_HEIGHT)) {
+        val middle = size.width / 2
+        val y = size.height / 2
+        val half = ORNAMENT_DIAMOND.toPx() / 2
+        val clear = half + ORNAMENT_CLEARANCE.toPx()
+        val stroke = 1.dp.toPx()
+        // The rules fade out towards the margins, as a pencil line lifts off the paper.
+        drawLine(Brush.horizontalGradient(listOf(Color.Transparent, ink), endX = middle - clear), Offset(0f, y), Offset(middle - clear, y), stroke)
+        drawLine(Brush.horizontalGradient(listOf(ink, Color.Transparent), startX = middle + clear, endX = size.width), Offset(middle + clear, y), Offset(size.width, y), stroke)
+        drawPath(Path().apply { moveTo(middle, y - half); lineTo(middle + half, y); lineTo(middle, y + half); lineTo(middle - half, y); close() }, ink)
+    }
+}
+
+/**
+ * The keys and the utilities on a raised sheet at the foot of the page, as the mini-player sits
+ * at the foot of the destinations. Its top edge is pencilled; its foot runs under the navigation bar.
+ */
+@Composable
+private fun Deck(spacing: DeckSpacing, content: @Composable ColumnScope.() -> Unit) {
+    val colors = PagewornTheme.colors
+    val edge = colors.secondaryInk.copy(alpha = if (LocalHighContrast.current) 1f else DECK_EDGE_ALPHA)
+    Column(
+        Modifier.fillMaxWidth()
+            .shadow(DECK_LIFT, DECK_SHAPE, clip = false, ambientColor = colors.primaryInk, spotColor = colors.primaryInk)
+            .background(colors.raisedSheet, DECK_SHAPE)
+            .drawBehind {
+                // Only the top edge: the sheet goes on below the window.
+                val radius = DECK_CORNER.toPx()
+                clipRect { drawRoundRect(edge, size = Size(size.width, size.height + radius * 2), cornerRadius = CornerRadius(radius), style = Stroke(1.dp.toPx())) }
+            }
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+            .padding(top = spacing.top, bottom = spacing.bottom),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
+    )
+}
+
+/** Speed, Chapters and Sleep in three columns under the three keys, with pencil rules between them. */
+@Composable
+private fun Utilities(state: PlayerUiState, spacing: DeckSpacing, onOpen: (PlayerSheet) -> Unit) {
+    val stacked = LocalDensity.current.fontScale >= 1.5f
+    // In a row the sleep line is kept under every utility, so a timer does not move the page.
+    val line = if (stacked) TargetLine.WHEN_SET else TargetLine.KEPT
+    @Composable fun speed(modifier: Modifier) = Utility("Speed", "Playback speed, ${Format.spokenSpeed(state.speed)}", modifier, line, onClick = { onOpen(PlayerSheet.SPEED) }) {
+        if (state.speed == 1f) PencilIcon(R.drawable.pw_pencil_speed_1x, null, UTILITY_ICON)
+        else Text(Format.speed(state.speed), color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.sheetTitle.copy(fontStyle = FontStyle.Italic))
+    }
+    @Composable fun segments(modifier: Modifier) = Utility(state.segmentsLabel, state.segmentsLabel, modifier, line, onClick = { onOpen(PlayerSheet.SEGMENTS) }) { PencilIcon(R.drawable.pw_pencil_chapters, null, UTILITY_ICON) }
+    @Composable fun sleep(modifier: Modifier) = Utility("Sleep", state.sleep.utilityDescription, modifier, line, target = state.sleep.shortTarget, onClick = { onOpen(PlayerSheet.SLEEP) }) { PencilIcon(R.drawable.pw_pencil_sleep, null, UTILITY_ICON) }
+
+    if (stacked) {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            speed(Modifier)
+            segments(Modifier)
+            sleep(Modifier)
+        }
+        return
+    }
+    Row(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth().height(IntrinsicSize.Min).padding(start = DECK_INSET, end = DECK_INSET, top = spacing.beforeUtilities)) {
+        speed(Modifier.weight(1f))
+        UtilityRule()
+        segments(Modifier.weight(1f))
+        UtilityRule()
+        sleep(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun UtilityRule() {
+    val alpha = if (LocalHighContrast.current) 1f else DECK_EDGE_ALPHA
+    Box(Modifier.fillMaxHeight().padding(vertical = 10.dp).width(1.dp).background(PagewornTheme.colors.secondaryInk.copy(alpha = alpha)))
+}
+
+@Composable
+private fun Utility(label: String, description: String, modifier: Modifier, line: TargetLine, target: String? = null, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Column(modifier.fillMaxHeight().heightIn(min = 60.dp).widthIn(min = 48.dp).clip(UTILITY_SHAPE).feedbackClickable(Role.Button, TapFeel.LIGHT) { onClick() }.semantics { contentDescription = description }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(UTILITY_ICON), contentAlignment = Alignment.Center) { icon() }
+        Text(label, color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.ribbonLabel, textAlign = TextAlign.Center)
         // Tabular figures keep a ticking countdown from shifting the row every second.
-        target?.let { Text(it, color = PagewornTheme.colors.accent, style = PagewornTheme.type.status.copy(fontFeatureSettings = "tnum")) }
+        if (target != null || line == TargetLine.KEPT) Text(target.orEmpty(), color = PagewornTheme.colors.accent, style = PagewornTheme.type.status.copy(fontFeatureSettings = "tnum"))
     }
 }
 

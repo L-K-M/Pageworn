@@ -26,6 +26,9 @@ object Copy {
     }
 
     const val SORT_LIBRARY = "Sort Library"
+    /** The spoken name of the library selector and its sheet's title; the state is the library. */
+    const val LIBRARY_SELECTOR = "Library"
+    const val CHOOSE_LIBRARY = "Choose library"
     const val BACK_15 = "Back 15 seconds"
     const val FORWARD_30 = "Forward 30 seconds"
     const val NO_DOWNLOADS = "Your downloaded books will appear here."

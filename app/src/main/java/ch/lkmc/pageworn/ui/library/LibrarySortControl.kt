@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -36,26 +35,24 @@ import ch.lkmc.pageworn.ui.components.feedbackClickable
 import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.theme.PagewornTheme
 
-/** Names the order under the search field, and opens the sheet that changes it. */
+/** Names the order at the end of the line under the search field, and opens the sheet that changes it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibrarySortControl(sort: CatalogSort, onSelect: (CatalogSort) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-        Row(
-            Modifier.heightIn(min = 48.dp).clip(SORT_SHAPE).feedbackClickable(Role.Button, TapFeel.LIGHT) { open = true }
-                .semantics {
-                    contentDescription = Copy.SORT_LIBRARY
-                    stateDescription = Copy.sortName(sort)
-                }
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Sort", color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.metadata)
-            Text(Copy.sortShortName(sort), color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.ribbonLabel)
-            PencilIcon(R.drawable.pw_pencil_collapse, null, 16.dp)
-        }
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(CONTROL_SHAPE).feedbackClickable(Role.Button, TapFeel.LIGHT) { open = true }
+            .semantics {
+                contentDescription = Copy.SORT_LIBRARY
+                stateDescription = Copy.sortName(sort)
+            }
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Sort", color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.metadata)
+        Text(Copy.sortShortName(sort), color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.ribbonLabel)
+        PencilIcon(R.drawable.pw_pencil_collapse, null, 16.dp)
     }
     if (!open) return
     PaperSheet(Copy.SORT_LIBRARY, rememberModalBottomSheetState(skipPartiallyExpanded = true), { open = false }) {
@@ -69,5 +66,3 @@ internal fun LibrarySortControl(sort: CatalogSort, onSelect: (CatalogSort) -> Un
         }
     }
 }
-
-private val SORT_SHAPE = RoundedCornerShape(10.dp)

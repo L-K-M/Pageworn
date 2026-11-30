@@ -1,7 +1,8 @@
 package ch.lkmc.pageworn.ui.player
 
 import android.os.SystemClock
-import androidx.compose.foundation.background
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -37,10 +39,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -50,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import ch.lkmc.pageworn.R
 import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.Format
 import ch.lkmc.pageworn.ui.model.PlayerUiState
@@ -86,7 +91,7 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
             onSeekTo = onSeekTo,
         )
         // The bar's round ends sit half a thumb in, and the times under them.
-        Row(Modifier.fillMaxWidth().padding(horizontal = ScrubberLook.SEGMENT.thumbSize / 2), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().tuckUnderBar().padding(horizontal = ScrubberLook.SEGMENT.thumbSize / 2), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(elapsed, color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time)
             Text(
                 segment.target?.let { Format.remaining(segmentScale.last - it.positionMs) } ?: state.remainingText,
@@ -94,14 +99,27 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
             )
         }
         Scrubber(ScrubberLook.BOOK, book, bookPosition, bookScale, state, name = "Book position", value = bookLine, onSeekTo = onSeekTo, boundariesMs = boundaries)
-        Text(bookLine, color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time, textAlign = TextAlign.Center)
+        Text(bookLine, Modifier.tuckUnderBar(), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time, textAlign = TextAlign.Center)
     }
 }
 
-/** The whole-book scale is slimmer and drawn in ink, so the two never read as one another. */
-private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, val tag: String) {
-    SEGMENT(8.dp, 16.dp, "chapterScrubberThumb"),
-    BOOK(5.dp, 12.dp, "bookScrubberThumb"),
+/**
+ * Draws a line of times up into the bar above it, whose touch height reaches well below the bar
+ * itself, and takes that much less room, so each scale reads as one with its times.
+ */
+private fun Modifier.tuckUnderBar() = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val tuck = TIMES_TUCK.roundToPx().coerceAtMost(placeable.height)
+    layout(placeable.width, placeable.height - tuck) { placeable.place(0, -tuck) }
+}
+
+/**
+ * The whole-book scale is slimmer and drawn in ink, so the two never read as one another. Each
+ * thumb is a bead made from a key's face: oxblood like the Play key on the chapter, ivory on the book.
+ */
+private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, @DrawableRes val bead: Int, val tag: String) {
+    SEGMENT(8.dp, 20.dp, R.drawable.pw_key_oxblood, "chapterScrubberThumb"),
+    BOOK(5.dp, 14.dp, R.drawable.pw_key_ivory_round, "bookScrubberThumb"),
 }
 
 /** Where a finger holds a scrubber, on the scale it had when it was touched. */
@@ -192,13 +210,18 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
             )
         },
         thumb = {
-            // The slider lays its bar out from this box's width, so it keeps the disc's width; the
-            // square inside gives the thumb a 48 dp presence, and the disc is what shows. The
+            // The slider lays its bar out from this box's width, so it keeps the bead's width; the
+            // square inside gives the thumb a 48 dp presence, and the bead is what shows. The
             // slider's own gesture area is the whole bar, so the square is only a bounds node.
             Box(Modifier.size(look.thumbSize, SCRUBBER_TARGET), contentAlignment = Alignment.Center) {
                 Box(Modifier.requiredSize(SCRUBBER_TARGET, SCRUBBER_TARGET).testTag(look.tag))
                 if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))
-                Box(Modifier.size(look.thumbSize).background(filled, CircleShape))
+                val lift = if (enabled) BEAD_LIFT else 0.dp
+                Image(
+                    painterResource(look.bead), null,
+                    Modifier.size(look.thumbSize).shadow(lift, CircleShape, ambientColor = PagewornTheme.colors.primaryInk, spotColor = PagewornTheme.colors.primaryInk),
+                    alpha = if (enabled) 1f else DISABLED_ALPHA,
+                )
             }
         },
         track = {
@@ -238,7 +261,11 @@ private fun Modifier.notched(notchesMs: List<Long>, scale: LongRange, filledFrac
     }
 
 private val SCRUBBER_TARGET = 48.dp
+/** How far a line of times rises into the touch height below its bar, which leaves a clear gap. */
+private val TIMES_TUCK = 12.dp
 private val FOCUS_RING = 10.dp
+/** A bead stands a little proud of its bar, as a key does of the page. */
+private val BEAD_LIFT = 2.dp
 private val NOTCH_WIDTH = 2.dp
 /** The closest two notches may stand: closer boundaries share the first one's notch. */
 private val NOTCH_SPACING = 6.dp

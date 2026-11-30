@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.SoundEffectOnInteraction
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import ch.lkmc.pageworn.R
@@ -45,6 +46,10 @@ data class PagewornTypography(
     val rowTitle: TextStyle,
     /** Authors, and the line that names the chapter. */
     val author: TextStyle,
+    /** The player's author line, in small capitals as on a title page. */
+    val byline: TextStyle,
+    /** The player's chapter, track or part, set like a chapter heading. */
+    val segmentLine: TextStyle,
     val ribbonLabel: TextStyle,
     val metadata: TextStyle,
     val status: TextStyle,
@@ -57,8 +62,8 @@ private val spectral = FontFamily(
     Font(R.font.spectral_medium, FontWeight.Medium),
     Font(R.font.spectral_semibold, FontWeight.SemiBold),
     Font(R.font.spectral_bold, FontWeight.Bold),
-    Font(R.font.spectral_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
-    Font(R.font.spectral_medium_italic, FontWeight.Medium, androidx.compose.ui.text.font.FontStyle.Italic),
+    Font(R.font.spectral_italic, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.spectral_medium_italic, FontWeight.Medium, FontStyle.Italic),
 )
 
 // Ordinary Android proportions rather than the mockups' larger ones, which were too large on the
@@ -69,6 +74,8 @@ private val typography = PagewornTypography(
     sheetTitle = TextStyle(fontFamily = spectral, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
     rowTitle = TextStyle(fontFamily = spectral, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
     author = TextStyle(fontFamily = spectral, fontSize = 15.sp, lineHeight = 20.sp),
+    byline = TextStyle(fontFamily = spectral, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp, fontFeatureSettings = "smcp, c2sc"),
+    segmentLine = TextStyle(fontFamily = spectral, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, fontStyle = FontStyle.Italic),
     ribbonLabel = TextStyle(fontFamily = spectral, fontSize = 15.sp, lineHeight = 20.sp),
     metadata = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, lineHeight = 20.sp),
     status = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, lineHeight = 20.sp),
