@@ -7,6 +7,8 @@
 
 Pageworn is an Android audiobook player for one listener with an [Audiobookshelf](https://www.audiobookshelf.org/) server. The plan, the interface specification and the art live in [`docs/`](docs/README.md); start there.
 
+![The Downloaded shelf and the full player, with the fictional demo books](docs/readme-screens.png)
+
 Pageworn runs on Android 12 (API 31) and newer.
 
 ## Build, test and release
