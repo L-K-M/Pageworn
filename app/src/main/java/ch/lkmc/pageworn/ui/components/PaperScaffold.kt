@@ -40,10 +40,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -53,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -91,17 +94,43 @@ private fun DrawScope.tile(image: ImageBitmap, alpha: Float) {
 }
 
 @Composable
-fun Modifier.paperBackground(): Modifier {
-    val colors = PagewornTheme.colors
+fun Modifier.paperBackground(): Modifier = paperSurface(PagewornTheme.colors.paper)
+
+/** A raised slip of the same paper, with the same grain as the page it lies on. */
+@Composable
+internal fun Modifier.raisedPaper(): Modifier = paperSurface(PagewornTheme.colors.raisedSheet)
+
+@Composable
+private fun Modifier.paperSurface(color: Color): Modifier {
     val highContrast = LocalHighContrast.current
     val context = LocalContext.current
     val image = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.pw_paper_day).asImageBitmap() }
-    return this.background(colors.paper).drawBehind { if (!highContrast) tile(image, PAPER_ALPHA) }
+    return this.background(color).drawBehind { if (!highContrast) tile(image, PAPER_ALPHA) }
+}
+
+/** The bottle-green bookcloth of the binding at the foot of a page. */
+@Composable
+internal fun Modifier.clothBackground(): Modifier {
+    val highContrast = LocalHighContrast.current
+    val context = LocalContext.current
+    val cloth = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.pw_binding_cloth).asImageBitmap() }
+    return this.background(PagewornTheme.colors.cloth).drawBehind { if (!highContrast) tile(cloth, CLOTH_ALPHA) }
+}
+
+/**
+ * The gold foil that marks are stamped in on the cloth, as the lettering on a binding's spine.
+ * High contrast stamps them in the flat ink on filled accent instead, the lightest ink there is.
+ */
+@Composable
+internal fun rememberGilt(): Brush {
+    val resources = LocalResources.current
+    val ink = PagewornTheme.colors.inkOnAccent
+    val foil = remember(resources) { ShaderBrush(ImageShader(BitmapFactory.decodeResource(resources, R.drawable.pw_gilt_foil).asImageBitmap(), TileMode.Mirror, TileMode.Mirror)) }
+    return if (LocalHighContrast.current) SolidColor(ink) else foil
 }
 
 @Composable
 fun BindingFooter(destination: Destination, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier, topPage: Color = PagewornTheme.colors.paper) {
-    val colors = PagewornTheme.colors
     val type = PagewornTheme.type
     val reducedMotion = LocalReducedMotion.current
     val highContrast = LocalHighContrast.current
@@ -114,9 +143,7 @@ fun BindingFooter(destination: Destination, onSelect: (Destination) -> Unit, mod
     val exposed = if (largeType) 56.dp else 44.dp
     val tabTop = exposed - tabHeight * TAB_NOTCH_APEX
     val bandHeight = if (largeType) 86.dp else 68.dp
-    val context = LocalContext.current
-    val cloth = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.pw_binding_cloth).asImageBitmap() }
-    Column(modifier.background(colors.cloth).drawBehind { if (!highContrast) tile(cloth, CLOTH_ALPHA) }) {
+    Column(modifier.clothBackground()) {
         PageEdges(topPage)
         Row(Modifier.fillMaxWidth().height(bandHeight).clipToBounds().selectableGroup()) {
             for (item in Destination.entries) {
@@ -203,7 +230,7 @@ fun SectionHeader(title: String, onOpenSettings: () -> Unit) {
 
 /** The closed book below the page: the edges of the pages under it, with cloth at their corners. */
 @Composable
-private fun PageEdges(top: Color) {
+internal fun PageEdges(top: Color) {
     val colors = PagewornTheme.colors
     val under = lerp(colors.paper, colors.secondaryInk, 0.2f)
     val line = colors.secondaryInk.copy(alpha = 0.45f)

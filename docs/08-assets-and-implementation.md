@@ -1,6 +1,6 @@
 # UI assets and Android assembly
 
-The [asset manifest](art/manifest.json) lists every individual resource, its exact pixel dimensions or vector viewport, its role and whether it has transparency. Files prefixed `pw_` have Android-compatible resource names. The [screen gallery](07-screen-gallery.md) shows the components in context. The overview below is a contact sheet made from the delivered files. The launcher icon was added later and is not on it.
+The [asset manifest](art/manifest.json) lists every individual resource, its exact pixel dimensions or vector viewport, its role and whether it has transparency. Files prefixed `pw_` have Android-compatible resource names. The [screen gallery](07-screen-gallery.md) shows the components in context. The overview below is a contact sheet made from the delivered files. The launcher icon, the gold foil and the ribbon strip were added later and are not on it.
 
 ![Examples of the delivered playback controls, woven tabs, drawn utilities, materials and book covers](asset-overview.png)
 
@@ -12,7 +12,7 @@ The [asset manifest](art/manifest.json) lists every individual resource, its exa
 | [controls](art/controls/) | Ready-composed Play, Pause, Rewind 15, Forward 30 and Pause download | Quickest way to reproduce the art for a standard button. Change the displayed face from live state, add an accessible name, and apply pressed styling in Compose. |
 | [graphite](art/graphite/) | Settings, Chapters, Sleep, Search, Collapse, Download, Check, Speed 1× and More | Each glyph sits on a transparent 128 × 128 canvas. Render with preserved aspect ratio and tint its alpha in the theme’s pencil color. |
 | [inlays](art/inlays/) | Play, Pause, Back 15, Forward 30, each in PNG and Android VectorDrawable XML | Use a single vector over a blank face for custom sizes or contrast. Both formats describe the same inlay. |
-| [materials](art/materials/) | Three 128 × 128 repeating samples for day paper, night paper and bottle-green cloth | Repeat the sample on its base color. These tiles are mirrored at the edges. Lower opacity until the texture recedes at phone scale. The app has no night theme and does not bundle the night paper. |
+| [materials](art/materials/) | Three 128 × 128 repeating samples for day paper, night paper and bottle-green cloth; a 256 × 256 gold foil and a 256 × 32 strip of oxblood ribbon | Repeat the sample on its base color. These tiles are mirrored at the edges. Lower opacity until the texture recedes at phone scale. The app has no night theme and does not bundle the night paper. The foil and the ribbon are opaque and drawn at full strength: see [Player deck and binding](#player-deck-and-binding). |
 | [demo](art/demo/) | Four illustrated fictional book covers used by the mockups | Use in previews, screenshot tests and development fixtures. Download and cache the listener’s real book art for production. |
 | [icon](art/icon/) | The background, foreground and monochrome layers of the launcher icon, each 432 × 432 px, and a 512 × 512 preview | Build the adaptive icon from the three layers as described under [Launcher icon](#launcher-icon). The preview is for the release page and stays out of the app. |
 
@@ -49,10 +49,25 @@ On a narrow screen, shrink the drawn face inside a 48 dp tap region. On a large-
 
 ### Utility icons, cover and paper
 
-- Render each pencil mask in a 16–28 dp visual area: 28 dp for the player's utilities, 26 dp for Download, and 24 dp for Settings and the player's collapse mark, each with an independent 48 dp target. Tint to the primary ink. Keep the thin internal hatching and enough edge contrast on paper.
+- Render each pencil mask in a 16–28 dp visual area: 28 dp for the player's utilities, 26 dp for Download, and 24 dp for Settings and the player's collapse mark, each with an independent 48 dp target. Tint to the primary ink on paper. Where the player's utilities stand on the binding's cloth, fill the mask with the gold foil instead. Keep the thin internal hatching and enough edge contrast on paper.
 - Use `pw_pencil_speed_1x.png` only when the current speed is 1×. Other speeds are live values in a slightly slanted serif. Center the value in the same optical box. Support “Playback speed, 1.25 times” even when compact labels are abbreviated.
 - Use `pw_cover_cloth.png` behind live title/author text for missing cover art. Center real cover art with aspect-preserving fit. A narrow `pw_place_ribbon.png` can peek 6–10 dp out of the bottom edge near the spine. Use a single ribbon even when the mockup artwork already shows one.
-- Draw normal text, times, search fields, sliders, progress bars/rings, radio selections and dividers natively. The player's scrubber thumbs are small beads of `pw_key_oxblood` on the chapter bar and `pw_key_ivory_round` on the book bar, with a soft shadow. Keep accessibility range actions and dynamic percentages. Lay the paper tile at 55%, mirrored, over the flat paper colour, and the binding cloth at 90%. High contrast drops both. Keep texture away from fine glyph edges where it reduces contrast.
+- Draw normal text, times, search fields, sliders, progress bars/rings, radio selections and dividers natively. The player's scrubber thumbs are small beads of `pw_key_oxblood` on the chapter bar and `pw_key_ivory_round` on the book bar, with a soft shadow. Keep accessibility range actions and dynamic percentages. Lay the paper tile at 55%, mirrored, over the flat paper colour, and the binding cloth at 90%. The player's deck is raised paper and carries the same tile. High contrast drops both. Keep texture away from fine glyph edges where it reduces contrast.
+
+### Player deck and binding
+
+1. Raise the sheet that holds the three transport keys at the foot of the page, with 28 dp rounded top corners, a pencilled top edge and a soft shadow. Lay the paper tile over its flat colour, clipped to that shape.
+2. End the page under the keys in five fine page edges with rounded corners, as under the mini-player, so the cloth shows at the corners.
+3. Paint the green binding below those edges and continue it under the navigation inset. Lay the cloth tile at 90% and keep 12 dp of clear cloth under the utilities.
+4. Set the utilities on the cloth in the keys' three columns, stamped in gilt: fill their pencil masks and labels with `pw_gilt_foil.png`, repeated at its own pixel size, and draw 1 dp rules of the same foil at 25% between them. A running sleep countdown is live, so it is set in the ink on filled accent rather than stamped. A press washes that pale ink over the utility, where a control on paper gets the dark wash. High contrast drops the paper and cloth tiles and stamps the utilities in the flat ink on filled accent.
+
+### Player scales
+
+1. Draw each bar as a groove in the paper with round ends: secondary ink at 22% over the page, so the grain shows through, and a shadow of the primary ink at 20% on its upper wall, fading out by 55% of its height.
+2. Fill the 8 dp chapter bar from its start to the position with `pw_ribbon_oxblood.png`, scaled to the bar's height and repeated along it from the start, so a moving position uncovers more of one ribbon rather than sliding it. The strip is woven across its width with darker selvedges along both edges. Fill the 5 dp book bar flat in the secondary ink.
+3. High contrast drops the shadow and the weave and fills the chapter bar flat in the accent. A disabled bar is filled flat in the secondary ink at 45%, over a groove at 45% of its strength.
+
+Codex drew the foil and the ribbon at the owner's request on 2026-12-05, from the bookcloth, the place ribbon and the Downloaded bookmark. The tiles were then made seamless, the ribbon cut to a whole number of ribs and both held to the tones above.
 
 ### Home screen widgets
 

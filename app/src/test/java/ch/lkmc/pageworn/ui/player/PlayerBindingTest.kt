@@ -1,0 +1,201 @@
+package ch.lkmc.pageworn.ui.player
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
+import ch.lkmc.pageworn.core.BookKey
+import ch.lkmc.pageworn.core.timeline.BookTimeline
+import ch.lkmc.pageworn.core.timeline.ChapterOrigin
+import ch.lkmc.pageworn.core.timeline.ChapterSpan
+import ch.lkmc.pageworn.data.SleepSettings
+import ch.lkmc.pageworn.playback.EditionPlan
+import ch.lkmc.pageworn.playback.LivePlayback
+import ch.lkmc.pageworn.playback.SleepState
+import ch.lkmc.pageworn.ui.model.Copy
+import ch.lkmc.pageworn.ui.model.PlayerUiState
+import ch.lkmc.pageworn.ui.state.PlayerStates
+import ch.lkmc.pageworn.ui.theme.LocalHighContrast
+import ch.lkmc.pageworn.ui.theme.PagewornTheme
+import com.google.common.truth.Truth.assertWithMessage
+import java.io.File
+import kotlin.math.roundToInt
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The foot of the player's page: the keys stand on a raised sheet of paper, the page ends in its
+ * edges, and the utilities are stamped in gilt on the cloth of the binding. The gilt labels and
+ * the pale sleep countdown keep the contrast the specification asks of text over a textured
+ * ground, measured on the drawn composite rather than on the palette.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+// The paper's grain, the cloth and the edges only draw with the native graphics.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PlayerBindingTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-xxhdpi")
+    fun theKeysStandOnPaperAndTheUtilitiesOnTheClothUnderThePagesEdges() {
+        show()
+
+        val page = compose.onRoot().captureToImage().toPixelMap()
+        val back = compose.onNodeWithContentDescription(Copy.BACK_15).getUnclippedBoundsInRoot()
+        val speed = compose.onNode(hasText("Speed") and hasClickAction()).getUnclippedBoundsInRoot()
+        // Beside the skip key, where its shadow does not fall, and in the corner of the Speed utility.
+        val sheet = brightness(page, back.left - BESIDE, back.top + 2.dp)
+        val cloth = brightness(page, speed.left + CORNER, speed.top + CORNER)
+        assertWithMessage("paper under the keys").that(sheet).isGreaterThan(PAPER)
+        assertWithMessage("cloth under the utilities").that(cloth).isLessThan(CLOTH)
+
+        // Walking up from the utility, the cloth gives way to the page's edges just above it.
+        var seam = 0
+        while (seam < SEAM_MOST && brightness(page, speed.left + CORNER, speed.top - (seam + 2).dp) < PAPER) seam++
+        assertWithMessage("dp of cloth above the utility before the page's edges").that(seam).isIn(SEAM_LEAST..SEAM_MOST)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-xxhdpi")
+    fun theGiltLabelsAndTheCountdownKeepTheirContrastOnTheCloth() {
+        show(sleep = true)
+
+        val page = compose.onRoot().captureToImage().toPixelMap()
+        for (label in listOf("Speed", "Chapters", "Sleep", COUNTDOWN)) {
+            val text = compose.onNode(hasText(label), useUnmergedTree = true).getUnclippedBoundsInRoot()
+            // The cloth as it is drawn beside the label, and the label's own strokes at their lightest.
+            val cloth = brightness(page, text.left - BESIDE, text.top + 2.dp)
+            val ink = lightness(page, text)
+            assertWithMessage("the cloth under $label").that(cloth).isLessThan(CLOTH)
+            assertWithMessage("contrast of $label on the cloth").that(contrast(ink, cloth)).isAtLeast(AA_CONTRAST)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-xxhdpi")
+    fun theUtilitiesAreStampedInGoldAndInPaleInkInHighContrast() {
+        show()
+        val gilt = strokes(compose.onRoot().captureToImage().toPixelMap())
+        assertWithMessage("red over blue of the gilt labels").that(gilt.red - gilt.blue).isGreaterThan(GOLD_WARMTH)
+
+        highContrast = true
+        compose.waitForIdle()
+        val ink = strokes(compose.onRoot().captureToImage().toPixelMap())
+        assertWithMessage("red over blue of the labels in high contrast").that(ink.red - ink.blue).isLessThan(PALE_WARMTH)
+        assertWithMessage("the labels' ink in high contrast").that(ink.luminance()).isGreaterThan(gilt.luminance())
+    }
+
+    /** Read as the page composes, so a test can turn high contrast on under a page it has shown. */
+    private var highContrast by mutableStateOf(false)
+
+    private fun show(sleep: Boolean = false) {
+        compose.setContent {
+            PagewornTheme {
+                CompositionLocalProvider(LocalHighContrast provides highContrast) { PlayerScreen(player(sleep), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    /** The mean colour of the cores of the three utilities' label strokes. */
+    private fun strokes(page: PixelMap): Color {
+        val cores = listOf("Speed", "Chapters", "Sleep").flatMap { label -> cores(page, compose.onNode(hasText(label), useUnmergedTree = true).getUnclippedBoundsInRoot()) }
+        return Color(cores.map { it.red }.average().toFloat(), cores.map { it.green }.average().toFloat(), cores.map { it.blue }.average().toFloat())
+    }
+
+    private fun cores(page: PixelMap, bounds: DpRect): List<Color> {
+        val density = compose.density.density
+        val pixels = buildList {
+            for (x in (bounds.left.value * density).roundToInt()..(bounds.right.value * density).roundToInt()) {
+                for (y in (bounds.top.value * density).roundToInt()..(bounds.bottom.value * density).roundToInt()) add(page[x, y])
+            }
+        }.sortedBy { it.luminance() }
+        return pixels.drop((pixels.size * (1 - STROKE_SHARE)).roundToInt().coerceAtMost(pixels.lastIndex))
+    }
+
+    /** The mean luminance of a small block, so that the grain of a surface stays out of the reading. */
+    private fun brightness(page: PixelMap, x: Dp, y: Dp): Float {
+        val density = compose.density.density
+        val px = (x.value * density).roundToInt()
+        val py = (y.value * density).roundToInt()
+        var sum = 0f
+        var count = 0
+        for (dx in -BLOCK..BLOCK) for (dy in -BLOCK..BLOCK) {
+            sum += page[(px + dx).coerceIn(0, page.width - 1), (py + dy).coerceIn(0, page.height - 1)].luminance()
+            count++
+        }
+        return sum / count
+    }
+
+    /** The lightest pixels of the text in [bounds]: its strokes at full ink, without the antialiased edge. */
+    private fun lightness(page: PixelMap, bounds: DpRect): Float {
+        val density = compose.density.density
+        val from = (bounds.left.value * density).roundToInt().coerceIn(0, page.width - 1)
+        val to = (bounds.right.value * density).roundToInt().coerceIn(0, page.width - 1)
+        val top = (bounds.top.value * density).roundToInt().coerceIn(0, page.height - 1)
+        val bottom = (bounds.bottom.value * density).roundToInt().coerceIn(0, page.height - 1)
+        val strokes = buildList {
+            for (x in from..to) for (y in top..bottom) add(page[x, y].luminance())
+        }.sorted()
+        val cores = strokes.drop((strokes.size * (1 - STROKE_SHARE)).roundToInt().coerceAtMost(strokes.lastIndex))
+        return cores.average().toFloat()
+    }
+
+    private fun contrast(ink: Float, ground: Float): Float = (maxOf(ink, ground) + LUMINANCE_OFFSET) / (minOf(ink, ground) + LUMINANCE_OFFSET)
+
+    private fun player(sleep: Boolean): PlayerUiState {
+        val chapters = listOf(0L, 25L, 50L, 75L, 100L).zipWithNext { a, b -> a to b }.mapIndexed { i, (a, b) ->
+            ChapterSpan(a * MINUTE, b * MINUTE, "Chapter ${i + 1}", ChapterOrigin.SERVER)
+        }
+        val plan = EditionPlan(
+            BookKey("profile", "item"), "gen", "fingerprint", "Small Hours", "Elin Ward", null,
+            listOf(File("000.mp3")), BookTimeline(BookTimeline.contiguousTracks(listOf(100 * MINUTE)), chapters),
+        )
+        val live = if (sleep) LivePlayback(key = plan.key, sleep = SleepState.Timed(30, 0), sleepRemainingMs = 17 * MINUTE + 23_000) else LivePlayback()
+        return PlayerStates.player(plan, null, null, live, SleepSettings())
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
+        const val COUNTDOWN = "17:23"
+        /** Half the block each reading averages, in pixels. */
+        const val BLOCK = 3
+        /** How far beside a key or a label a reading stands, and how far into a utility's corner. */
+        val BESIDE = 6.dp
+        val CORNER = 2.dp
+        /** Luminance of the raised paper and of the cloth, with the surfaces' own grain. */
+        const val PAPER = 0.8f
+        const val CLOTH = 0.08f
+        /** The page's edges stand this far above the utilities, in dp, clear of the utility's own shape. */
+        val SEAM_LEAST = 6
+        val SEAM_MOST = 24
+        /** The share of a label's pixels counted as the cores of its strokes rather than their antialiased edge. */
+        const val STROKE_SHARE = 0.03f
+        const val LUMINANCE_OFFSET = 0.05f
+        /** The least contrast of normal text (docs/02-interface.md, Accessibility and acceptance). */
+        const val AA_CONTRAST = 4.5f
+        /** Red over blue of the gilt (#DDBB7C) is about 0.38, of the pale ink (#F3EBD9) under 0.1. */
+        const val GOLD_WARMTH = 0.25f
+        const val PALE_WARMTH = 0.12f
+    }
+}
