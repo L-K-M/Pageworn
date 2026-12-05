@@ -1,7 +1,9 @@
 package ch.lkmc.pageworn.ui.player
 
+import android.graphics.BitmapFactory
 import android.os.SystemClock
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,9 +19,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,17 +32,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -114,13 +127,16 @@ private fun Modifier.tuckUnderBar() = layout { measurable, constraints ->
     layout(placeable.width, placeable.height - tuck) { placeable.place(0, -tuck) }
 }
 
+/** What fills a bar up to its position: a length of the oxblood place ribbon, or graphite. */
+private enum class BarFill { RIBBON, GRAPHITE }
+
 /**
- * The whole-book scale is slimmer and drawn in ink, so the two never read as one another. Each
+ * The whole-book scale is slimmer and drawn in graphite, so the two never read as one another. Each
  * thumb is a bead made from a key's face: oxblood like the Play key on the chapter, ivory on the book.
  */
-private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, @DrawableRes val bead: Int, val tag: String) {
-    SEGMENT(8.dp, 20.dp, R.drawable.pw_key_oxblood, "chapterScrubberThumb"),
-    BOOK(5.dp, 14.dp, R.drawable.pw_key_ivory_round, "bookScrubberThumb"),
+private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, @DrawableRes val bead: Int, val fill: BarFill, val tag: String) {
+    SEGMENT(8.dp, 20.dp, R.drawable.pw_key_oxblood, BarFill.RIBBON, "chapterScrubberThumb"),
+    BOOK(5.dp, 14.dp, R.drawable.pw_key_ivory_round, BarFill.GRAPHITE, "bookScrubberThumb"),
 }
 
 /** Where a finger holds a scrubber, on the scale it had when it was touched. */
@@ -172,14 +188,8 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
     val enabled = player.transportEnabled && length > 0
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val ink = if (look == ScrubberLook.SEGMENT) PagewornTheme.colors.accent else PagewornTheme.colors.secondaryInk
+    val ink = if (look.fill == BarFill.RIBBON) PagewornTheme.colors.accent else PagewornTheme.colors.secondaryInk
     val filled = if (enabled) ink else PagewornTheme.colors.secondaryInk.copy(alpha = DISABLED_ALPHA)
-    val colors = SliderDefaults.colors(
-        activeTrackColor = filled,
-        inactiveTrackColor = MaterialTheme.colorScheme.primaryContainer,
-        disabledActiveTrackColor = filled,
-        disabledInactiveTrackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = DISABLED_ALPHA),
-    )
     val density = LocalDensity.current
     var trackWidthPx by remember { mutableFloatStateOf(0f) }
     val notches = remember(boundariesMs, scale, trackWidthPx, density) {
@@ -201,7 +211,6 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
         onValueChangeFinished = { scrub.drop()?.let(onSeekTo) },
         enabled = enabled,
         interactionSource = interaction,
-        colors = colors,
         modifier = Modifier.fillMaxWidth().semantics {
             contentDescription = name
             stateDescription = if (enabled) value else player.transportDisabledReason ?: value
@@ -228,16 +237,50 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
         track = {
             // The slider lays the bar out between the thumb's two end positions, so a fraction of
             // the bar's own width is where the thumb's centre stands at that fraction of the scale.
-            SliderDefaults.Track(
-                it,
-                Modifier.height(look.trackHeight)
-                    .onSizeChanged { size -> trackWidthPx = size.width.toFloat() }
+            ScrubberBar(
+                look, fraction, enabled, filled,
+                Modifier.onSizeChanged { size -> trackWidthPx = size.width.toFloat() }
                     .then(if (notches.isEmpty()) Modifier else Modifier.notched(notches, scale, fraction, mark)),
-                enabled = enabled, colors = colors,
-                drawStopIndicator = null, thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp,
             )
         },
     )
+}
+
+/**
+ * A scale's bar: a groove pressed into the paper, with its upper wall in shadow and the paper's
+ * grain showing through, filled from its start to the position. The chapter's fill is a length of
+ * the oxblood place ribbon. High contrast and a disabled bar fill it flat in [fill].
+ */
+@Composable
+private fun ScrubberBar(look: ScrubberLook, fraction: Float, enabled: Boolean, fill: Color, modifier: Modifier) {
+    val resources = LocalResources.current
+    val ribbon = remember(resources) { BitmapFactory.decodeResource(resources, R.drawable.pw_ribbon_oxblood).asImageBitmap() }
+    val weave = remember(ribbon) { ShaderBrush(ImageShader(ribbon, TileMode.Repeated, TileMode.Clamp)) }
+    val textured = !LocalHighContrast.current
+    val colors = PagewornTheme.colors
+    val groove = colors.secondaryInk.copy(alpha = GROOVE_ALPHA * (if (enabled) 1f else DISABLED_ALPHA))
+    val shade = colors.primaryInk.copy(alpha = GROOVE_SHADE_ALPHA)
+    Canvas(modifier.fillMaxWidth().height(look.trackHeight)) {
+        val bar = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(size.height / 2))) }
+        clipPath(bar) {
+            drawRect(groove)
+            if (textured) drawRect(Brush.verticalGradient(0f to shade, GROOVE_SHADE_DEPTH to Color.Transparent))
+            val length = size.width * fraction
+            val rightToLeft = layoutDirection == LayoutDirection.Rtl
+            if (look.fill != BarFill.RIBBON || !textured || !enabled) {
+                drawRect(fill, Offset(if (rightToLeft) size.width - length else 0f, 0f), Size(length, size.height))
+                return@clipPath
+            }
+            // The strip is scaled to the bar's height and repeats along it from the bar's start, so
+            // a moving position uncovers more of one ribbon rather than sliding it along.
+            val strip = size.height / ribbon.height
+            translate(left = if (rightToLeft) size.width else 0f) {
+                scale(if (rightToLeft) -strip else strip, strip, pivot = Offset.Zero) {
+                    drawRect(weave, size = Size(length / strip, ribbon.height.toFloat()))
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -262,6 +305,11 @@ private fun Modifier.notched(notchesMs: List<Long>, scale: LongRange, filledFrac
     }
 
 private val SCRUBBER_TARGET = 48.dp
+/** The groove is secondary ink this strong over the paper, the Material track colour with the grain left in. */
+private const val GROOVE_ALPHA = 0.22f
+/** The shadow on the groove's upper wall, and how far down the bar it fades out. */
+private const val GROOVE_SHADE_ALPHA = 0.2f
+private const val GROOVE_SHADE_DEPTH = 0.55f
 /** How far a line of times rises into the touch height below its bar, which leaves a clear gap. */
 private val TIMES_TUCK = 12.dp
 private val FOCUS_RING = 10.dp

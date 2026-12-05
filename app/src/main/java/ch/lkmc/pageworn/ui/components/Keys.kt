@@ -1,5 +1,6 @@
 package ch.lkmc.pageworn.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,7 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.annotation.DrawableRes
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -51,6 +52,12 @@ import ch.lkmc.pageworn.ui.model.StartAction
 import ch.lkmc.pageworn.ui.theme.LocalReducedMotion
 import ch.lkmc.pageworn.ui.theme.PagewornTheme
 import kotlinx.coroutines.delay
+
+/** What a key stands on, which sets the ink of its focus ring. */
+internal enum class Ground { PAPER, CLOTH }
+
+/** The ground under the keys of a part of the page; the player's keys stand on the binding's cloth. */
+internal val LocalGround = staticCompositionLocalOf { Ground.PAPER }
 
 @Composable
 fun PencilIcon(resId: Int, contentDescription: String?, size: Dp = 26.dp, modifier: Modifier = Modifier) {
@@ -128,7 +135,7 @@ private fun Key(face: Int, inlay: Int?, title: String, faceWidth: Dp, faceHeight
             // the key or its row when focus arrives.
             Box(
                 Modifier.size(faceWidth + KEY_FOCUS_OUTSET * 2, faceHeight + KEY_FOCUS_OUTSET * 2)
-                    .border(2.dp, PagewornTheme.colors.primaryInk, PILL),
+                    .border(2.dp, if (LocalGround.current == Ground.CLOTH) PagewornTheme.colors.inkOnAccent else PagewornTheme.colors.primaryInk, PILL),
             )
         }
     }
