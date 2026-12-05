@@ -99,8 +99,9 @@ class PlayerViewModel(private val container: AppContainer) : ViewModel() {
         container.playbackHub.state,
         container.sleepSettings.settings,
         container.settings.speed,
-    ) { s, live, sleep, speed ->
-        s?.let { PlayerStates.player(it.plan, it.edition, it.progress, live, sleep, restingSpeed = speed) }
+        container.settings.skipLengths,
+    ) { s, live, sleep, speed, skip ->
+        s?.let { PlayerStates.player(it.plan, it.edition, it.progress, live, sleep, restingSpeed = speed, skip = skip) }
     }.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
     val player: StateFlow<PlayerUiState?> = playerStates.stateIn(viewModelScope, SharingStarted.Eagerly, null)

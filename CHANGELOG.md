@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
   interruption recovery.
 - Interface polish including cover grids, large-text layouts, press feedback,
   optional interface sounds, and an in-app dependency and asset license list.
+- Skip lengths chosen in Settings: 5, 10, 15, 30, 45 or 60 seconds back and
+  forward. The keys' numerals, the widgets, the notification, the car and the
+  accessibility actions follow the choice.
 - Project tooling: reproducible Gradle build and release scripts, CI and
   tag-triggered signed-release workflows, Dependabot, the GLM/StepFun review
   workflow, and agent instructions.

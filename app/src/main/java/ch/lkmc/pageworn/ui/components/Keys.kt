@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -41,6 +42,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.lkmc.pageworn.R
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLength
+import ch.lkmc.pageworn.core.skip.label
 import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.KeyAction
 import ch.lkmc.pageworn.ui.model.StartAction
@@ -209,8 +213,29 @@ fun PlayPauseKey(showsPause: Boolean, title: String, size: Dp, starting: Boolean
 }
 
 @Composable
-fun SkipKey(back: Boolean, width: Dp, onClick: () -> Unit, enabled: Boolean = true, disabledReason: String? = null) {
-    Key(R.drawable.pw_key_ivory_skip, if (back) R.drawable.pw_inlay_back_15 else R.drawable.pw_inlay_forward_30, if (back) Copy.BACK_15 else Copy.FORWARD_30, width, width * SKIP_ASPECT, PILL, enabled, disabledReason, starting = false, onClick = onClick)
+fun SkipKey(direction: SkipDirection, length: SkipLength, width: Dp, onClick: () -> Unit, enabled: Boolean = true, disabledReason: String? = null) {
+    Key(R.drawable.pw_key_ivory_skip, skipInlay(direction, length), direction.label(length), width, width * SKIP_ASPECT, PILL, enabled, disabledReason, starting = false, onClick = onClick)
+}
+
+/** The engraved arrow and numeral of a skip key, for the app's keys and the widgets'. */
+@DrawableRes
+internal fun skipInlay(direction: SkipDirection, length: SkipLength): Int = when (direction) {
+    SkipDirection.BACK -> when (length) {
+        SkipLength.FIVE -> R.drawable.pw_inlay_back_5
+        SkipLength.TEN -> R.drawable.pw_inlay_back_10
+        SkipLength.FIFTEEN -> R.drawable.pw_inlay_back_15
+        SkipLength.THIRTY -> R.drawable.pw_inlay_back_30
+        SkipLength.FORTY_FIVE -> R.drawable.pw_inlay_back_45
+        SkipLength.SIXTY -> R.drawable.pw_inlay_back_60
+    }
+    SkipDirection.FORWARD -> when (length) {
+        SkipLength.FIVE -> R.drawable.pw_inlay_forward_5
+        SkipLength.TEN -> R.drawable.pw_inlay_forward_10
+        SkipLength.FIFTEEN -> R.drawable.pw_inlay_forward_15
+        SkipLength.THIRTY -> R.drawable.pw_inlay_forward_30
+        SkipLength.FORTY_FIVE -> R.drawable.pw_inlay_forward_45
+        SkipLength.SIXTY -> R.drawable.pw_inlay_forward_60
+    }
 }
 
 @Composable

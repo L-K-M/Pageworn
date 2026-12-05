@@ -80,7 +80,7 @@ class AppContainer(private val app: PagewornApp) {
     val editionStore: EditionStore by lazy { EditionStore(database, editionFiles, liveClock, appScope) }
     val playbackHub = PlaybackHub()
     val playerConnection: PlayerConnection by lazy { PlayerConnection(app, playbackHub, editionStore, progressStore) }
-    val bookTransport: BookTransport by lazy { BookTransport(playerConnection, editionStore, progressStore) }
+    val bookTransport: BookTransport by lazy { BookTransport(playerConnection, editionStore, progressStore) { settings.skipLengths.value } }
     val homeWidgets: HomeWidgets by lazy { HomeWidgets(app, this) }
     val notices: AppNotices by lazy { AppNotices(settings) }
 

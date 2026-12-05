@@ -159,6 +159,7 @@
                     android:foreground="?android:attr/selectableItemBackgroundBorderless">
 
                     <ImageView
+                        android:id="@+id/widget_back_inlay"
                         android:layout_width="88dp"
                         android:layout_height="48dp"
                         android:layout_gravity="center"
@@ -188,6 +189,7 @@
                     android:foreground="?android:attr/selectableItemBackgroundBorderless">
 
                     <ImageView
+                        android:id="@+id/widget_forward_inlay"
                         android:layout_width="88dp"
                         android:layout_height="48dp"
                         android:layout_gravity="center"

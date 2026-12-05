@@ -16,6 +16,9 @@ import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import ch.lkmc.pageworn.AppContainer
 import ch.lkmc.pageworn.core.BookKey
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLength
+import ch.lkmc.pageworn.core.skip.label
 import ch.lkmc.pageworn.core.sleep.SleepLength
 import com.google.common.collect.ImmutableList
 import com.google.common.io.ByteStreams
@@ -70,16 +73,20 @@ class BookSessionCallback(
             .build()
     }
 
-    /** Back 15 s and forward 30 s for every surface; the car also gets the two chapter commands. */
+    /**
+     * The listener's back and forward skips for every surface; the car also gets the two chapter
+     * commands.
+     */
     fun mediaButtonPreferences(forCar: Boolean): ImmutableList<CommandButton> {
-        val back = CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
+        val lengths = container.settings.skipLengths.value
+        val back = CommandButton.Builder(skipIcon(SkipDirection.BACK, lengths.back))
             .setPlayerCommand(Player.COMMAND_SEEK_BACK)
-            .setDisplayName("Back 15 seconds")
+            .setDisplayName(SkipDirection.BACK.label(lengths.back))
             .setSlots(CommandButton.SLOT_BACK)
             .build()
-        val forward = CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
+        val forward = CommandButton.Builder(skipIcon(SkipDirection.FORWARD, lengths.forward))
             .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
-            .setDisplayName("Forward 30 seconds")
+            .setDisplayName(SkipDirection.FORWARD.label(lengths.forward))
             .setSlots(CommandButton.SLOT_FORWARD)
             .build()
         if (!forCar) return ImmutableList.of(back, forward)
@@ -94,6 +101,32 @@ class BookSessionCallback(
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
         return ImmutableList.of(back, forward, previousChapter, nextChapter)
+    }
+
+    /** Gives every connected surface the buttons of the listener's current skip lengths. */
+    fun refreshSkipButtons(session: MediaSession) {
+        session.setMediaButtonPreferences(mediaButtonPreferences(forCar = false))
+        for (controller in session.connectedControllers.filter(session::isAutoCompanionController)) {
+            session.setMediaButtonPreferences(controller, mediaButtonPreferences(forCar = true))
+        }
+    }
+
+    /** Media3 draws the common lengths with their numeral; for the others, a plain skip arrow. */
+    private fun skipIcon(direction: SkipDirection, length: SkipLength): Int = when (direction) {
+        SkipDirection.BACK -> when (length) {
+            SkipLength.FIVE -> CommandButton.ICON_SKIP_BACK_5
+            SkipLength.TEN -> CommandButton.ICON_SKIP_BACK_10
+            SkipLength.FIFTEEN -> CommandButton.ICON_SKIP_BACK_15
+            SkipLength.THIRTY -> CommandButton.ICON_SKIP_BACK_30
+            SkipLength.FORTY_FIVE, SkipLength.SIXTY -> CommandButton.ICON_SKIP_BACK
+        }
+        SkipDirection.FORWARD -> when (length) {
+            SkipLength.FIVE -> CommandButton.ICON_SKIP_FORWARD_5
+            SkipLength.TEN -> CommandButton.ICON_SKIP_FORWARD_10
+            SkipLength.FIFTEEN -> CommandButton.ICON_SKIP_FORWARD_15
+            SkipLength.THIRTY -> CommandButton.ICON_SKIP_FORWARD_30
+            SkipLength.FORTY_FIVE, SkipLength.SIXTY -> CommandButton.ICON_SKIP_FORWARD
+        }
     }
 
     // --- The car's list ------------------------------------------------------------------------

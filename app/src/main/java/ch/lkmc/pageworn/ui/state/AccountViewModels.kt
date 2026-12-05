@@ -3,6 +3,8 @@ package ch.lkmc.pageworn.ui.state
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLength
 import ch.lkmc.pageworn.AppContainer
 import ch.lkmc.pageworn.BuildConfig
 import ch.lkmc.pageworn.account.AddressProblem
@@ -40,13 +42,20 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         SettingsUiState(profile?.accountName, addresses.any { it.sessionState == SessionState.SIGNED_IN }, "Pageworn ${BuildConfig.VERSION_NAME}", confirm)
     }.combine(container.sleepSettings.settings) { settings, sleep -> settings.copy(sleepSummary = sleepSummary(sleep)) }
     .combine(container.settings.uiSoundsEnabled) { settings, sounds -> settings.copy(uiSoundsEnabled = sounds) }
+    .combine(container.settings.skipLengths) { settings, skip -> settings.copy(skip = skip) }
     .stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        SettingsUiState(null, false, "Pageworn ${BuildConfig.VERSION_NAME}", uiSoundsEnabled = container.settings.uiSoundsEnabled.value),
+        SettingsUiState(
+            null, false, "Pageworn ${BuildConfig.VERSION_NAME}",
+            uiSoundsEnabled = container.settings.uiSoundsEnabled.value,
+            skip = container.settings.skipLengths.value,
+        ),
     )
 
     fun setUiSoundsEnabled(enabled: Boolean) = container.settings.setUiSoundsEnabled(enabled)
+
+    fun setSkipLength(direction: SkipDirection, length: SkipLength) = container.settings.setSkipLength(direction, length)
 
     fun askSignOut() { confirming.value = true }
     fun dismissSignOut() { confirming.value = false }

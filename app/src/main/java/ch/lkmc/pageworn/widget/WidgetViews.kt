@@ -11,6 +11,10 @@ import androidx.annotation.LayoutRes
 import ch.lkmc.pageworn.MainActivity
 import ch.lkmc.pageworn.R
 import ch.lkmc.pageworn.core.BookKey
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLength
+import ch.lkmc.pageworn.core.skip.label
+import ch.lkmc.pageworn.ui.components.skipInlay
 import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.StartAction
 
@@ -126,8 +130,8 @@ class WidgetViews(private val context: Context, private val openPlayer: PendingI
         for (control in KEY_VIEWS) views.setViewVisibility(control, visibleIf(key != null))
         if (key != null) {
             bindToggle(views, book, state.face.title, key)
-            bindSkip(views, R.id.widget_back, WidgetTap(WidgetCommand.SKIP_BACK, book), Copy.BACK_15)
-            bindSkip(views, R.id.widget_forward, WidgetTap(WidgetCommand.SKIP_FORWARD, book), Copy.FORWARD_30)
+            bindSkip(views, R.id.widget_back, R.id.widget_back_inlay, WidgetTap(WidgetCommand.SKIP_BACK, book), SkipDirection.BACK, state.skip.back)
+            bindSkip(views, R.id.widget_forward, R.id.widget_forward_inlay, WidgetTap(WidgetCommand.SKIP_FORWARD, book), SkipDirection.FORWARD, state.skip.forward)
         }
         return views
     }
@@ -204,8 +208,9 @@ class WidgetViews(private val context: Context, private val openPlayer: PendingI
         views.setOnClickPendingIntent(R.id.widget_toggle, WidgetTap(WidgetCommand.of(key.action), book).pendingIntent(context))
     }
 
-    private fun bindSkip(views: RemoteViews, id: Int, tap: WidgetTap, description: String) {
-        views.setContentDescription(id, description)
+    private fun bindSkip(views: RemoteViews, id: Int, inlay: Int, tap: WidgetTap, direction: SkipDirection, length: SkipLength) {
+        views.setImageViewResource(inlay, skipInlay(direction, length))
+        views.setContentDescription(id, direction.label(length))
         views.setOnClickPendingIntent(id, tap.pendingIntent(context))
     }
 

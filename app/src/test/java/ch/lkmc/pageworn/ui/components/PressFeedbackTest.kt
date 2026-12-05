@@ -37,6 +37,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLength
 import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.KeyAction
 import ch.lkmc.pageworn.ui.theme.InkWash
@@ -69,10 +71,10 @@ class PressFeedbackTest {
     @Test
     fun aKeyClicksOnceForEachTapItTakes() {
         var skips = 0
-        show { SkipKey(back = false, width = 80.dp, onClick = { skips++ }) }
+        show { SkipKey(SkipDirection.FORWARD, SkipLength.THIRTY, width = 80.dp, onClick = { skips++ }) }
 
-        compose.onNodeWithContentDescription(Copy.FORWARD_30).performClick()
-        compose.onNodeWithContentDescription(Copy.FORWARD_30).performClick()
+        compose.onNodeWithContentDescription("Forward 30 seconds").performClick()
+        compose.onNodeWithContentDescription("Forward 30 seconds").performClick()
 
         assertThat(skips).isEqualTo(2)
         assertThat(haptics.played).containsExactly(HapticFeedbackType.VirtualKey, HapticFeedbackType.VirtualKey)
@@ -82,8 +84,8 @@ class PressFeedbackTest {
     @Test
     fun aQuickTouchClicksOnDownAndActsOnUp() {
         var skips = 0
-        show { SkipKey(back = false, width = 80.dp, onClick = { skips++ }) }
-        val key = compose.onNodeWithContentDescription(Copy.FORWARD_30)
+        show { SkipKey(SkipDirection.FORWARD, SkipLength.THIRTY, width = 80.dp, onClick = { skips++ }) }
+        val key = compose.onNodeWithContentDescription("Forward 30 seconds")
 
         key.performTouchInput { down(center) }
         assertThat(haptics.played).containsExactly(HapticFeedbackType.VirtualKey)
@@ -166,10 +168,10 @@ class PressFeedbackTest {
     @Test
     fun aDisabledKeyNeitherActsNorClicks() {
         var skips = 0
-        show { SkipKey(back = true, width = 80.dp, onClick = { skips++ }, enabled = false, disabledReason = Copy.DAMAGED_COPY) }
+        show { SkipKey(SkipDirection.BACK, SkipLength.FIFTEEN, width = 80.dp, onClick = { skips++ }, enabled = false, disabledReason = Copy.DAMAGED_COPY) }
 
-        compose.onNodeWithContentDescription(Copy.BACK_15).performTouchInput { click() }
-        compose.onNodeWithContentDescription(Copy.BACK_15).performClick()
+        compose.onNodeWithContentDescription("Back 15 seconds").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Back 15 seconds").performClick()
 
         assertThat(skips).isEqualTo(0)
         assertThat(haptics.played).isEmpty()
@@ -236,8 +238,8 @@ class PressFeedbackTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aKeyIsDrawnDownWhileHeldAndForAMomentAfterAQuickTap() {
-        show { SkipKey(back = false, width = 80.dp, onClick = {}) }
-        val key = compose.onNodeWithContentDescription(Copy.FORWARD_30)
+        show { SkipKey(SkipDirection.FORWARD, SkipLength.THIRTY, width = 80.dp, onClick = {}) }
+        val key = compose.onNodeWithContentDescription("Forward 30 seconds")
         val resting = key.meanLuminance()
         compose.mainClock.autoAdvance = false
 

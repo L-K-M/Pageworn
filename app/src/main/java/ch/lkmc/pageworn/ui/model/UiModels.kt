@@ -2,6 +2,7 @@ package ch.lkmc.pageworn.ui.model
 
 import ch.lkmc.pageworn.core.timeline.Segment
 import ch.lkmc.pageworn.core.sleep.SleepLength
+import ch.lkmc.pageworn.core.skip.SkipLengths
 import ch.lkmc.pageworn.core.timeline.Division
 import ch.lkmc.pageworn.catalog.CatalogSort
 import ch.lkmc.pageworn.core.BookKey
@@ -256,6 +257,8 @@ data class PlayerUiState(
     /** Audio stopped during playback: message and Repair download below the title block. */
     val failureMessage: String? = null,
     val speed: Float,
+    /** How far the skip keys and the scrubbers' skip actions move the place. */
+    val skip: SkipLengths = SkipLengths(),
     val sleep: SleepUi,
     /** "Chapters" or "Tracks". */
     val segmentsLabel: String,
@@ -309,6 +312,7 @@ data class SettingsUiState(
     val sleepSummary: String = "15, 30, 45 and 60 minutes · Automatic off",
     /** Whether taps play the app's own click and tick sounds. */
     val uiSoundsEnabled: Boolean = true,
+    val skip: SkipLengths = SkipLengths(),
 )
 
 /** One timer length offered on the Sleep timer page. */
