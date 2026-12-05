@@ -21,3 +21,11 @@ All notable changes to this project are documented here. The format follows
 - Project tooling: reproducible Gradle build and release scripts, CI and
   tag-triggered signed-release workflows, Dependabot, the GLM/StepFun review
   workflow, and agent instructions.
+
+### Changed
+
+- The player's page ends in rounded corners on the cloth of the binding,
+  as the library's does, and the keys and utilities stand on the cloth.
+  The utilities are stamped in gold foil, as the lettering on a spine.
+- The player's two bars are grooves pressed into the paper, and the
+  chapter's is filled with a length of the oxblood place ribbon.

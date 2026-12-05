@@ -290,6 +290,15 @@
       "transparent": false
     },
     {
+      "path": "art/materials/pw_gilt_foil.png",
+      "resource": "pw_gilt_foil",
+      "type": "png",
+      "role": "Repeating material tile",
+      "pixel_width": 256,
+      "pixel_height": 256,
+      "transparent": false
+    },
+    {
       "path": "art/materials/pw_paper_day.png",
       "resource": "pw_paper_day",
       "type": "png",
@@ -305,6 +314,15 @@
       "role": "Repeating material tile",
       "pixel_width": 128,
       "pixel_height": 128,
+      "transparent": false
+    },
+    {
+      "path": "art/materials/pw_ribbon_oxblood.png",
+      "resource": "pw_ribbon_oxblood",
+      "type": "png",
+      "role": "Repeating material strip",
+      "pixel_width": 256,
+      "pixel_height": 32,
       "transparent": false
     },
     {
