@@ -8,10 +8,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -21,11 +30,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ch.lkmc.pageworn.R
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLength
 import ch.lkmc.pageworn.ui.components.DisclosureRow
 import ch.lkmc.pageworn.ui.components.PaperCard
 import ch.lkmc.pageworn.ui.components.PaperDialog
 import ch.lkmc.pageworn.ui.components.PaperRule
 import ch.lkmc.pageworn.ui.components.PaperScreen
+import ch.lkmc.pageworn.ui.components.PaperSheet
+import ch.lkmc.pageworn.ui.components.RadioRow
 import ch.lkmc.pageworn.ui.components.SectionLabel
 import ch.lkmc.pageworn.ui.components.TextAction
 import ch.lkmc.pageworn.ui.components.paperSwitchColors
@@ -33,8 +46,10 @@ import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.SettingsUiState
 import ch.lkmc.pageworn.ui.theme.PagewornTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(state: SettingsUiState, onBack: () -> Unit, onOpenAddresses: () -> Unit, onOpenSleep: () -> Unit, onSetUiSoundsEnabled: (Boolean) -> Unit, onSignOut: () -> Unit, onConfirmSignOut: () -> Unit, onDismissSignOut: () -> Unit, onSignIn: () -> Unit, onExportDiagnostics: () -> Unit, onOpenLicences: () -> Unit, exportFailed: Boolean = false) {
+fun SettingsScreen(state: SettingsUiState, onBack: () -> Unit, onOpenAddresses: () -> Unit, onOpenSleep: () -> Unit, onSetUiSoundsEnabled: (Boolean) -> Unit, onSetSkipLength: (SkipDirection, SkipLength) -> Unit, onSignOut: () -> Unit, onConfirmSignOut: () -> Unit, onDismissSignOut: () -> Unit, onSignIn: () -> Unit, onExportDiagnostics: () -> Unit, onOpenLicences: () -> Unit, exportFailed: Boolean = false) {
+    var choosingSkip by rememberSaveable { mutableStateOf<SkipDirection?>(null) }
     PaperScreen("Settings", onBack) {
         SectionLabel("Interface")
         PaperCard {
@@ -50,6 +65,12 @@ fun SettingsScreen(state: SettingsUiState, onBack: () -> Unit, onOpenAddresses: 
         }
         SectionLabel("Server")
         PaperCard { DisclosureRow("Server addresses", "Where Pageworn finds your server", onClick = onOpenAddresses) }
+        SectionLabel("Skip keys")
+        PaperCard {
+            DisclosureRow(Copy.skipSetting(SkipDirection.BACK), Copy.seconds(state.skip.back)) { choosingSkip = SkipDirection.BACK }
+            PaperRule(Modifier.padding(horizontal = 16.dp))
+            DisclosureRow(Copy.skipSetting(SkipDirection.FORWARD), Copy.seconds(state.skip.forward)) { choosingSkip = SkipDirection.FORWARD }
+        }
         SectionLabel("Sleep")
         PaperCard { DisclosureRow("Sleep timer", state.sleepSummary, onClick = onOpenSleep) }
         SectionLabel("Account")
@@ -77,6 +98,18 @@ fun SettingsScreen(state: SettingsUiState, onBack: () -> Unit, onOpenAddresses: 
         Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.pw_place_ribbon), null, Modifier.size(12.dp, 18.dp))
             Text(state.versionText, Modifier.padding(start = 8.dp), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.author)
+        }
+    }
+    choosingSkip?.let { direction ->
+        PaperSheet(Copy.skipSetting(direction), rememberModalBottomSheetState(skipPartiallyExpanded = true), { choosingSkip = null }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 12.dp).selectableGroup()) {
+                SkipLength.entries.forEach { length ->
+                    RadioRow(Copy.seconds(length), state.skip[direction] == length) {
+                        choosingSkip = null
+                        onSetSkipLength(direction, length)
+                    }
+                }
+            }
         }
     }
     if (state.confirmSignOut) PaperDialog(

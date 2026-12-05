@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ch.lkmc.pageworn.core.skip.SkipDirection
 import ch.lkmc.pageworn.R
 import ch.lkmc.pageworn.core.sleep.SleepLength
 import ch.lkmc.pageworn.core.timeline.Division
@@ -198,13 +199,13 @@ fun PlayerScreen(state: PlayerUiState, onCollapse: () -> Unit, onPlayPause: (Key
                     Row(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth().padding(horizontal = DECK_INSET), verticalAlignment = Alignment.CenterVertically) {
                         val skipWidth = if (narrow) 66.dp else 80.dp
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            SkipKey(back = true, width = skipWidth, onClick = onSkipBack, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason)
+                            SkipKey(SkipDirection.BACK, state.skip.back, width = skipWidth, onClick = onSkipBack, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason)
                         }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             PlayPauseKey(state.showsPause, face.title, if (short || narrow) 68.dp else 80.dp, starting = state.starting, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason, start = StartAction.of(hasPlace, state.finished), onClick = onPlayPause)
                         }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            SkipKey(back = false, width = skipWidth, onClick = onSkipForward, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason)
+                            SkipKey(SkipDirection.FORWARD, state.skip.forward, width = skipWidth, onClick = onSkipForward, enabled = state.transportEnabled, disabledReason = state.transportDisabledReason)
                         }
                     }
                     Utilities(state, spacing) { sheet = it }

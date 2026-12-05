@@ -3,11 +3,14 @@ package ch.lkmc.pageworn.data
 import android.content.Context
 import ch.lkmc.pageworn.catalog.CatalogSort
 import ch.lkmc.pageworn.core.BookKey
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLength
+import ch.lkmc.pageworn.core.skip.SkipLengths
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Lightweight preferences: last active book, chosen speed, Library order, UI sounds, last destination, one-time notices. */
+/** Lightweight preferences: last active book, chosen speed, skip lengths, Library order, UI sounds, last destination, one-time notices. */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("pageworn-settings", Context.MODE_PRIVATE)
 
@@ -16,6 +19,9 @@ class SettingsStore(context: Context) {
 
     private val _speed = MutableStateFlow(prefs.getFloat(SPEED, 1f))
     val speed: StateFlow<Float> = _speed.asStateFlow()
+
+    private val _skipLengths = MutableStateFlow(readSkipLengths())
+    val skipLengths: StateFlow<SkipLengths> = _skipLengths.asStateFlow()
 
     private val _librarySort = MutableStateFlow(
         CatalogSort.entries.firstOrNull { it.name == prefs.getString(LIBRARY_SORT, null) } ?: CatalogSort.DEFAULT,
@@ -68,6 +74,11 @@ class SettingsStore(context: Context) {
         _speed.value = speed
     }
 
+    fun setSkipLength(direction: SkipDirection, length: SkipLength) {
+        prefs.edit().putInt(skipKey(direction), length.seconds).apply()
+        _skipLengths.value = _skipLengths.value.with(direction, length)
+    }
+
     fun setLibrarySort(sort: CatalogSort) {
         prefs.edit().putString(LIBRARY_SORT, sort.name).apply()
         _librarySort.value = sort
@@ -80,9 +91,23 @@ class SettingsStore(context: Context) {
 
     private fun readLastActive(): BookKey? = BookKey.fromMediaId(prefs.getString(LAST_BOOK, null))
 
+    /** A length the app no longer offers falls back to that key's default. */
+    private fun readSkipLengths(): SkipLengths = SkipDirection.entries.fold(SkipLengths()) { lengths, direction ->
+        val saved = SkipLength.ofSeconds(prefs.getInt(skipKey(direction), NOT_SET)) ?: return@fold lengths
+        lengths.with(direction, saved)
+    }
+
+    private fun skipKey(direction: SkipDirection): String = when (direction) {
+        SkipDirection.BACK -> SKIP_BACK
+        SkipDirection.FORWARD -> SKIP_FORWARD
+    }
+
     companion object {
         private const val LAST_BOOK = "last_active_book"
         private const val SPEED = "speed"
+        private const val SKIP_BACK = "skip_back_seconds"
+        private const val SKIP_FORWARD = "skip_forward_seconds"
+        private const val NOT_SET = -1
         private const val LIBRARY_SORT = "library_sort"
         private const val UI_SOUNDS_ENABLED = "ui_sounds_enabled"
         private const val DESTINATION = "last_destination"

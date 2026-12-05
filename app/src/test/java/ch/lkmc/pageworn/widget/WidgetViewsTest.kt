@@ -2,8 +2,10 @@ package ch.lkmc.pageworn.widget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +18,8 @@ import androidx.test.core.app.ApplicationProvider
 import ch.lkmc.pageworn.PagewornApp
 import ch.lkmc.pageworn.R
 import ch.lkmc.pageworn.core.BookKey
+import ch.lkmc.pageworn.core.skip.SkipLength
+import ch.lkmc.pageworn.core.skip.SkipLengths
 import ch.lkmc.pageworn.ui.model.BookFace
 import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.CoverImage
@@ -78,9 +82,34 @@ class WidgetViewsTest {
 
         fun spoken(id: Int) = root.findViewById<View>(id).contentDescription.toString()
         assertThat(spoken(R.id.widget_toggle)).isEqualTo("Resume The Night Orchard")
-        assertThat(spoken(R.id.widget_back)).isEqualTo(Copy.BACK_15)
-        assertThat(spoken(R.id.widget_forward)).isEqualTo(Copy.FORWARD_30)
+        assertThat(spoken(R.id.widget_back)).isEqualTo("Back 15 seconds")
+        assertThat(spoken(R.id.widget_forward)).isEqualTo("Forward 30 seconds")
         assertThat(spoken(android.R.id.background)).contains("Chapter: The Gate, 13 min left. Book · 2 h 08 min of 4 h 20 min")
+    }
+
+    @Test
+    fun theSkipKeysShowAndNameTheLengthsChosenInSettings() {
+        val chosen = reading().copy(skip = SkipLengths(back = SkipLength.TEN, forward = SkipLength.SIXTY))
+        for (layout in listOf(ReadingLayout.PLAYER, ReadingLayout.TALL)) {
+            val root = measured(views.reading(chosen, layout), layout.minimum(1f))
+
+            assertWithMessage("$layout back").that(root.findViewById<View>(R.id.widget_back).contentDescription.toString()).isEqualTo("Back 10 seconds")
+            assertWithMessage("$layout forward").that(root.findViewById<View>(R.id.widget_forward).contentDescription.toString()).isEqualTo("Forward 60 seconds")
+            val back = root.findViewById<ImageView>(R.id.widget_back_inlay)
+            val forward = root.findViewById<ImageView>(R.id.widget_forward_inlay)
+            assertWithMessage("$layout back inlay").that(back.shows(R.drawable.pw_inlay_back_10) && !back.shows(R.drawable.pw_inlay_back_15)).isTrue()
+            assertWithMessage("$layout forward inlay").that(forward.shows(R.drawable.pw_inlay_forward_60) && !forward.shows(R.drawable.pw_inlay_forward_30)).isTrue()
+        }
+    }
+
+    /** Whether the image draws the same pixels as [drawable]. */
+    private fun ImageView.shows(drawable: Int): Boolean {
+        fun pixels(image: Drawable) = Bitmap.createBitmap(INLAY_PX, INLAY_PX, Bitmap.Config.ARGB_8888).also {
+            image.setBounds(0, 0, INLAY_PX, INLAY_PX)
+            image.draw(Canvas(it))
+        }
+        val shown = checkNotNull(this.drawable.constantState).newDrawable().mutate()
+        return pixels(shown).sameAs(pixels(checkNotNull(app.getDrawable(drawable))))
     }
 
     @Test
@@ -408,6 +437,8 @@ class WidgetViewsTest {
     private companion object {
         val FONT_SCALES = listOf(0.85f, 1f, 1.3f, 2f)
         const val MIN_TARGET_DP = 48f
+        /** Large enough that two different numerals differ in their pixels. */
+        const val INLAY_PX = 96
         const val ROUNDING_PX = 2
         const val NOTICE_DP = 12f
         const val ENLARGED = 1.2f

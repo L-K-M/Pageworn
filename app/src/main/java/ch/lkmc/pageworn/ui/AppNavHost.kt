@@ -270,6 +270,7 @@ fun AppNavHost(container: AppContainer, openPlayer: Int, openDownloaded: Int, op
                 onOpenAddresses = { navController.navigate(Routes.ADDRESSES) },
                 onOpenSleep = { navController.navigate(Routes.SLEEP) },
                 onSetUiSoundsEnabled = settings::setUiSoundsEnabled,
+                onSetSkipLength = settings::setSkipLength,
                 onSignOut = settings::askSignOut,
                 onConfirmSignOut = { settings.signOut(); navController.popBackStack() },
                 onDismissSignOut = settings::dismissSignOut,

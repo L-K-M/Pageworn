@@ -150,7 +150,7 @@ class ScreenSemanticsTest {
     @Test
     fun signOutAsksOnce() {
         val state = SettingsUiState("listener", signedIn = true, versionText = "Pageworn", confirmSignOut = true)
-        compose.setContent { PagewornTheme { SettingsScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.setContent { PagewornTheme { SettingsScreen(state, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
 
         compose.onAllNodesWithText("Sign out?", substring = true).assertCountEquals(1)
     }
@@ -167,6 +167,7 @@ class ScreenSemanticsTest {
                     onOpenAddresses = {},
                     onOpenSleep = {},
                     onSetUiSoundsEnabled = { next -> requested += next; enabled.value = next },
+                    onSetSkipLength = { _, _ -> },
                     onSignOut = {},
                     onConfirmSignOut = {},
                     onDismissSignOut = {},

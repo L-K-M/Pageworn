@@ -1,6 +1,8 @@
 package ch.lkmc.pageworn.ui.model
 
 import ch.lkmc.pageworn.catalog.CatalogSort
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLength
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -29,8 +31,12 @@ object Copy {
     /** The spoken name of the library selector and its sheet's title; the state is the library. */
     const val LIBRARY_SELECTOR = "Library"
     const val CHOOSE_LIBRARY = "Choose library"
-    const val BACK_15 = "Back 15 seconds"
-    const val FORWARD_30 = "Forward 30 seconds"
+    /** A skip key's row in Settings and the title of its sheet. */
+    fun skipSetting(direction: SkipDirection) = when (direction) {
+        SkipDirection.BACK -> "Skip back"
+        SkipDirection.FORWARD -> "Skip forward"
+    }
+    fun seconds(length: SkipLength) = "${length.seconds} seconds"
     const val NO_DOWNLOADS = "Your downloaded books will appear here."
     const val LIBRARY_LOADING = "Loading your library…"
     const val LIBRARY_INCOMPLETE = "Your library didn’t finish loading."
