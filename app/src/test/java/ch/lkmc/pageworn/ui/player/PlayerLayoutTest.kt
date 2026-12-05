@@ -73,6 +73,14 @@ class PlayerLayoutTest {
 
     @Test
     @Config(qualifiers = "w411dp-h914dp-xxhdpi")
+    fun theCollapseMarkStandsOnTheScalesLeftEdge() = assertCollapseMarkOnScales()
+
+    @Test
+    @Config(qualifiers = "w731dp-h758dp-xhdpi")
+    fun theCollapseMarkStandsOnTheScalesLeftEdgeInAWideWindow() = assertCollapseMarkOnScales()
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-xxhdpi")
     fun largeTypeKeepsTheSmallestCoverAndScrollsToTheDeck() {
         fontScale = 2f
         show(LONG_TITLE)
@@ -99,6 +107,15 @@ class PlayerLayoutTest {
     }
 
     private fun coverSide(): Dp = compose.onNodeWithTag(PLAYER_COVER_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot().width
+
+    /** The mark's left edge and the left end of the bars and their times are one line. */
+    private fun assertCollapseMarkOnScales() {
+        show(LONG_TITLE)
+
+        val mark = compose.onNodeWithContentDescription("Collapse player", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val elapsed = compose.onNode(hasText("0:00")).getUnclippedBoundsInRoot()
+        assertThat(mark.left.value).isWithin(PIXEL).of(elapsed.left.value)
+    }
 
     private fun assertDeckInView() {
         val bottom = compose.onRoot().getUnclippedBoundsInRoot().bottom

@@ -125,9 +125,13 @@ private val MIN_COVER = 112.dp
 private val MAX_COVER = 264.dp
 /** The share of the page's width the cover may take. */
 private const val COVER_SHARE = 0.62f
-/** How far the lamplight reaches from the cover's centre, as a share of its side. */
-private const val LAMPLIGHT_REACH = 0.95f
-/** The light's height as a share of its width. */
+/**
+ * How far the lamplight reaches from the cover's centre, as a share of the cover's side, and never
+ * past the edge of the content column. A wide window then lights the paper around the cover
+ * instead of leaving it bare, and a small cover keeps a pool of its own size.
+ */
+private const val LAMPLIGHT_REACH = 1.4f
+/** The light's height as a share of its width, and never above the cover's own top edge. */
 private const val LAMPLIGHT_FLATTEN = 0.62f
 
 private const val TITLE_LINES = 3
@@ -143,7 +147,10 @@ private val DECK_CORNER = 28.dp
 private val DECK_SHAPE = RoundedCornerShape(topStart = DECK_CORNER, topEnd = DECK_CORNER)
 private val DECK_LIFT = 10.dp
 private val DECK_INSET = 8.dp
-private const val DECK_EDGE_ALPHA = 0.25f
+private const val DECK_EDGE_ALPHA = 0.4f
+private const val UTILITY_RULE_ALPHA = 0.25f
+/** The collapse mark's target starts this far in, so its 24 dp mark stands on the bars' left end and their times. */
+private val HEAD_INSET = 18.dp
 
 internal const val PLAYER_COVER_TAG = "playerCover"
 
@@ -171,11 +178,12 @@ fun PlayerScreen(state: PlayerUiState, onCollapse: () -> Unit, onPlayPause: (Key
             coverSide = ::coverFitting,
             modifier = Modifier.verticalScroll(rememberScrollState()),
             head = {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                // In the same column as the title and the scales, which a wide window centres.
+                Row(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth().padding(start = HEAD_INSET)) {
                     PencilButton(onClick = onCollapse) { PencilIcon(R.drawable.pw_pencil_collapse, "Collapse player", 24.dp) }
                 }
             },
-            cover = { side -> LampLitCover(face, hasPlace, side) },
+            cover = { side -> LampLitCover(face, hasPlace, side, maxWidth) },
             book = { TitleBlock(state, onRepair, onDismissPlayNotice, onUsePreviousPosition, onStartOver) },
             place = {
                 Column(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -217,17 +225,18 @@ fun PlayerScreen(state: PlayerUiState, onCollapse: () -> Unit, onPlayPause: (Key
  * not a place is saved, so the page does not move when one is.
  */
 @Composable
-private fun LampLitCover(face: BookFace, hasPlace: Boolean, side: Dp) {
+private fun LampLitCover(face: BookFace, hasPlace: Boolean, side: Dp, pageWidth: Dp) {
     val light = PagewornTheme.colors.raisedSheet
     val lit = !LocalHighContrast.current
     Box(
         Modifier.size(side, coverWithRibbon(side)).testTag(PLAYER_COVER_TAG).drawBehind {
             if (!lit) return@drawBehind
             val centre = Offset(size.width / 2, side.toPx() / 2)
-            val reach = side.toPx() * LAMPLIGHT_REACH
-            // Flattened, so the light fades out before the top of the page, which clips it.
-            scale(scaleX = 1f, scaleY = LAMPLIGHT_FLATTEN, pivot = centre) {
-                drawCircle(Brush.radialGradient(listOf(light, light.copy(alpha = 0f)), centre, reach), reach, centre)
+            val reach = minOf(side.toPx() * LAMPLIGHT_REACH, minOf(pageWidth.toPx(), CONTENT_WIDTH.toPx()) / 2)
+            // Flattened, so the light has faded out by the cover's top edge, where the page clips it.
+            val flatten = minOf(LAMPLIGHT_FLATTEN, side.toPx() / 2 / reach)
+            scale(scaleX = 1f, scaleY = flatten, pivot = centre) {
+                drawCircle(Brush.radialGradient(*lamplight(light), center = centre, radius = reach), reach, centre)
             }
         },
         contentAlignment = Alignment.TopCenter,
@@ -235,6 +244,17 @@ private fun LampLitCover(face: BookFace, hasPlace: Boolean, side: Dp) {
         BookCover(face, side, showRibbon = hasPlace)
     }
 }
+
+/**
+ * The light's fall-off. It holds near the cover and then lets go, so the ring that shows around
+ * the art carries it rather than the part the art itself hides.
+ */
+private fun lamplight(light: Color) = arrayOf(
+    0f to light,
+    0.5f to light.copy(alpha = 0.75f),
+    0.75f to light.copy(alpha = 0.44f),
+    1f to light.copy(alpha = 0f),
+)
 
 /** Title, byline, and what the book is waiting on, like the lines of a title page. */
 @Composable
@@ -333,7 +353,7 @@ private fun Utilities(state: PlayerUiState, spacing: DeckSpacing, onOpen: (Playe
 
 @Composable
 private fun UtilityRule() {
-    val alpha = if (LocalHighContrast.current) 1f else DECK_EDGE_ALPHA
+    val alpha = if (LocalHighContrast.current) 1f else UTILITY_RULE_ALPHA
     Box(Modifier.fillMaxHeight().padding(vertical = 10.dp).width(1.dp).background(PagewornTheme.colors.secondaryInk.copy(alpha = alpha)))
 }
 

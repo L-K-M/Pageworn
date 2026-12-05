@@ -185,7 +185,8 @@ private fun BookCoverContent(face: BookFace, size: Dp, showRibbon: Boolean, modi
         )
         Box(
             Modifier.padding(start = (size - bookWidth) / 2, top = size - bookHeight).size(bookWidth, bookHeight)
-                .shadow(maxOf(size * ELEVATION, 2.dp), shape).clip(shape).background(PagewornTheme.colors.cloth)
+                .shadow(maxOf(size * ELEVATION, 2.dp), shape, ambientColor = PagewornTheme.colors.primaryInk, spotColor = PagewornTheme.colors.primaryInk)
+                .clip(shape).background(PagewornTheme.colors.cloth)
                 .drawWithContent {
                     drawContent()
                     // The cloth cover has its own crease; flat art is bound here.
@@ -268,7 +269,8 @@ internal fun coverInitial(title: String): String? {
 }
 
 private const val CORNER = 0.04f
-private const val ELEVATION = 0.03f
+/** How far a cover stands off the page, as a share of its size: the same lift the keys have. */
+private const val ELEVATION = 0.04f
 
 /** The inset of a generated cover's lettering from its edges, as a fraction of the cover's size. */
 private const val LETTERING_MARGIN = 0.09f
@@ -304,11 +306,11 @@ private fun DrawScope.bindEdges() {
     val spine = size.width * 0.075f
     drawRect(
         Brush.horizontalGradient(
-            0f to Color.Black.copy(alpha = 0.22f),
-            0.35f to Color.White.copy(alpha = 0.07f),
+            0f to Color.Black.copy(alpha = 0.3f),
+            0.35f to Color.White.copy(alpha = 0.12f),
             0.72f to Color.Transparent,
-            0.9f to Color.Black.copy(alpha = 0.26f),
-            1f to Color.White.copy(alpha = 0.14f),
+            0.9f to Color.Black.copy(alpha = 0.3f),
+            1f to Color.White.copy(alpha = 0.16f),
             endX = spine,
         ),
         size = Size(spine, size.height),

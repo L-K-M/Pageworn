@@ -269,7 +269,8 @@ private val BEAD_LIFT = 2.dp
 private val NOTCH_WIDTH = 2.dp
 /** The closest two notches may stand: closer boundaries share the first one's notch. */
 private val NOTCH_SPACING = 6.dp
-private const val NOTCH_MARK_ALPHA = 0.7f
+/** Soft enough that a book of many chapters reads as a scale rather than a dashed line. */
+private const val NOTCH_MARK_ALPHA = 0.35f
 private const val DISABLED_ALPHA = 0.45f
 private const val RELEASE_HOLD_MS = 1_000L
 private const val BACK_MS = 15_000L
