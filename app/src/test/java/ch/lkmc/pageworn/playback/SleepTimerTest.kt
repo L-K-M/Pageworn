@@ -33,8 +33,13 @@ import java.io.File
 import java.lang.reflect.Proxy
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import org.junit.After
@@ -64,6 +69,8 @@ class SleepTimerTest {
     private val clock = FakeClock()
     private val zone = ZoneId.of("Europe/Zurich")
     private val ticks = TestScope()
+    /** Runs the store's cleanup after a release; cancelled and joined before the database closes. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val player = ScriptedPlayer()
     private val hub = PlaybackHub()
     private val writes = mutableListOf<Pair<Long, StopKind>>()
@@ -81,7 +88,7 @@ class SleepTimerTest {
         db = Room.inMemoryDatabaseBuilder(context, PagewornDatabase::class.java).build()
         db.profiles().upsert(ProfileEntity(key.profileId, "account", "Listener", null, null, "2.38.0", clock.wall))
         files = EditionFiles(folder.newFolder("media")).also { it.ensureRoots() }
-        editions = EditionStore(db, files, clock)
+        editions = EditionStore(db, files, clock, background)
         progress = ProgressStore(db.progress(), clock)
         publish(key.itemId, "generation")
         sleep = SleepSettingsStore(context, clock) { zone }
@@ -105,6 +112,7 @@ class SleepTimerTest {
     @After
     fun tearDown() {
         controller.release()
+        runBlocking { background.coroutineContext.job.cancelAndJoin() }
         db.close()
     }
 
