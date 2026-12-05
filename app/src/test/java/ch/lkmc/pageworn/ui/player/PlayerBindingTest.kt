@@ -4,10 +4,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -15,6 +20,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -111,13 +117,35 @@ class PlayerBindingTest {
         assertWithMessage("the labels' ink in high contrast").that(ink.luminance()).isGreaterThan(gilt.luminance())
     }
 
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-xxhdpi")
+    fun aFocusedUtilityIsRingedInPaleInkOnTheCloth() {
+        // As with a keyboard or a d-pad: in touch mode a button takes no focus.
+        show(keyboard = true)
+        val speed = compose.onNode(hasText("Speed") and hasClickAction())
+        val bounds = speed.getUnclippedBoundsInRoot()
+        // Midway along the utility's upper edge, where its ring runs and nothing else is drawn.
+        fun edge() = brightness(compose.onRoot().captureToImage().toPixelMap(), (bounds.left + bounds.right) / 2, bounds.top + RING_INSET)
+        val cloth = edge()
+        assertWithMessage("cloth at the utility's edge before focus").that(cloth).isLessThan(CLOTH)
+
+        speed.requestFocus()
+        compose.waitForIdle()
+        speed.assertIsFocused()
+
+        assertWithMessage("contrast of the focus ring on the cloth").that(contrast(edge(), cloth)).isAtLeast(FOCUS_CONTRAST)
+    }
+
     /** Read as the page composes, so a test can turn high contrast on under a page it has shown. */
     private var highContrast by mutableStateOf(false)
 
-    private fun show(sleep: Boolean = false) {
+    private fun show(sleep: Boolean = false, keyboard: Boolean = false) {
         compose.setContent {
             PagewornTheme {
-                CompositionLocalProvider(LocalHighContrast provides highContrast) { PlayerScreen(player(sleep), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+                val input = if (keyboard) KeyboardInput else LocalInputModeManager.current
+                CompositionLocalProvider(LocalHighContrast provides highContrast, LocalInputModeManager provides input) {
+                    PlayerScreen(player(sleep), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                }
             }
         }
         compose.waitForIdle()
@@ -181,6 +209,14 @@ class PlayerBindingTest {
         return PlayerStates.player(plan, null, null, live, SleepSettings())
     }
 
+    /** Keyboard or d-pad input, under which buttons take focus. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    private object KeyboardInput : InputModeManager {
+        override val inputMode = InputMode.Keyboard
+
+        override fun requestInputMode(inputMode: InputMode) = inputMode == InputMode.Keyboard
+    }
+
     private companion object {
         const val MINUTE = 60_000L
         const val COUNTDOWN = "17:23"
@@ -205,6 +241,10 @@ class PlayerBindingTest {
         const val LUMINANCE_OFFSET = 0.05f
         /** The least contrast of normal text (docs/02-interface.md, Accessibility and acceptance). */
         const val AA_CONTRAST = 4.5f
+        /** The least contrast of a focus indicator, from the same section. */
+        const val FOCUS_CONTRAST = 3f
+        /** Inside the 2 dp focus ring, so the reading's block falls mostly on it. */
+        val RING_INSET = 1.dp
         /** Red over blue of the gilt (#DDBB7C) is about 0.38, of the pale ink (#F3EBD9) under 0.1. */
         const val GOLD_WARMTH = 0.25f
         const val PALE_WARMTH = 0.12f

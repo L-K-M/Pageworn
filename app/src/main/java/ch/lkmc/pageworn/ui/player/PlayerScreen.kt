@@ -3,6 +3,9 @@ package ch.lkmc.pageworn.ui.player
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -40,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -377,7 +381,11 @@ private fun StampedIcon(resId: Int, gilt: Brush) {
 @Composable
 private fun Utility(label: String, description: String, gilt: Brush, modifier: Modifier, line: TargetLine, target: String? = null, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val colors = PagewornTheme.colors
-    Column(modifier.fillMaxHeight().heightIn(min = 60.dp).widthIn(min = 48.dp).clip(UTILITY_SHAPE).feedbackClickable(Role.Button, TapFeel.LIGHT, indication = InkWash(colors.inkOnAccent)) { onClick() }.semantics { contentDescription = description }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    // A pale wash alone hardly shows on the dark cloth, so focus also draws a ring, as on the keys.
+    val ring = if (focused) Modifier.border(2.dp, colors.inkOnAccent, UTILITY_SHAPE) else Modifier
+    Column(modifier.fillMaxHeight().heightIn(min = 60.dp).widthIn(min = 48.dp).clip(UTILITY_SHAPE).feedbackClickable(Role.Button, TapFeel.LIGHT, interactionSource = interaction, indication = InkWash(colors.inkOnAccent)) { onClick() }.then(ring).semantics { contentDescription = description }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.height(UTILITY_ICON), contentAlignment = Alignment.Center) { icon() }
         Text(label, style = PagewornTheme.type.ribbonLabel.copy(brush = gilt), textAlign = TextAlign.Center)
         // The countdown is live, so it is set in pale ink rather than stamped. Tabular figures
