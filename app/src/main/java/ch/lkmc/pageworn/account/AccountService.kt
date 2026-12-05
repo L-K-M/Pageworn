@@ -146,6 +146,22 @@ class AccountService(
             is ServerResult.Failed -> return signInFailure(result.error)
             is ServerResult.Ok -> result.value
         }
+        val profile = db.profiles().current()
+        if (profile != null) {
+            if (account.accountId != profile.accountId) {
+                // Revoke the session just created; nothing on the phone changes.
+                revokeQuietly(connection, account.tokens.refreshToken)
+                return SignInResult.DifferentAccount(profile.accountName)
+            }
+            val existing = db.addresses().forProfile(profile.profileId).firstOrNull { it.baseUrl == address.baseUrl.value }
+            if (existing != null) {
+                // This address is already paired, so no new library evidence is needed. In particular,
+                // a library-list outage must not lock the listener out of restoring its session.
+                restoreSession(existing, address, account)
+                return SignInResult.Connected(profile.profileId)
+            }
+        }
+
         val libraries = when (val result = connection.client.libraries(account.tokens.accessToken)) {
             is ServerResult.Ok -> result.value
             // A library list that cannot be read is a transport or server problem, not evidence
@@ -157,17 +173,7 @@ class AccountService(
             }
         }
 
-        val profile = db.profiles().current() ?: return createProfile(address, account, libraries)
-        if (account.accountId != profile.accountId) {
-            // Revoke the session just created; nothing on the phone changes.
-            revokeQuietly(connection, account.tokens.refreshToken)
-            return SignInResult.DifferentAccount(profile.accountName)
-        }
-        val existing = db.addresses().forProfile(profile.profileId).firstOrNull { it.baseUrl == address.baseUrl.value }
-        if (existing != null) {
-            restoreSession(existing, address, account)
-            return SignInResult.Connected(profile.profileId)
-        }
+        if (profile == null) return createProfile(address, account, libraries)
         val evidence = profile.pairingLibraryId
         val library = libraries.firstOrNull { it.libraryId == evidence }
         if (evidence != null && library == null) {

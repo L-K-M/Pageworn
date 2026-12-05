@@ -65,6 +65,23 @@ class PairingMismatchTest {
     }
 
     @Test
+    fun signingInAgainOnAKnownAddressDoesNotNeedTheLibraryList() = runBlocking<Unit> {
+        db.profiles().upsert(ProfileEntity(PROFILE, ACCOUNT, "listener", "library-of-the-first-server", null, "2.38.0", 0))
+        val base = (parseBaseUrl(server.url("/abs/").toString(), true) as BaseUrlParse.Valid).baseUrl
+        val paired = AddressEntity("home", PROFILE, base.value, "Home", priority = 0)
+        db.addresses().upsert(paired)
+        server.enqueue(MockResponse().setBody(fixture("login")))
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(MockResponse().setBody(fixture("logout")))
+
+        val result = accounts().signIn(CheckedAddress(base, "Home", true, null, false), "listener", "fixture-secret")
+
+        assertThat(result).isEqualTo(SignInResult.Connected(PROFILE))
+        assertThat(vault.addresses()).containsExactly("home")
+        assertThat(List(server.requestCount) { server.takeRequest().path }).containsExactly("/abs/login")
+    }
+
+    @Test
     fun anUnreadableLibraryListIsNotAPairingMismatch() = runBlocking<Unit> {
         db.profiles().upsert(ProfileEntity(PROFILE, ACCOUNT, "listener", "library-of-the-first-server", null, "2.38.0", 0))
         val paired = AddressEntity("home", PROFILE, "https://home.invalid/", "Home", priority = 0)
