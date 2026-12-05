@@ -25,7 +25,12 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.Proxy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import org.junit.After
@@ -51,6 +56,8 @@ class SettledPauseTest {
     private val key = BookKey("profile", "item")
     private val clock = FakeClock()
     private val ticks = TestScope()
+    /** Runs the store's cleanup after a release; cancelled and joined before the database closes. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val player = ScriptedPlayer()
     private val hub = PlaybackHub()
     private val writes = mutableListOf<Long>()
@@ -69,7 +76,7 @@ class SettledPauseTest {
             File(staged, name).writeBytes(byteArrayOf(1))
             ManifestTrack(ordinal, "file-$ordinal", 1, 1, name, ordinal * TRACK_MS, TRACK_MS, extension = "mp3")
         }
-        val editions = EditionStore(db, files, clock)
+        val editions = EditionStore(db, files, clock, background)
         editions.publish(
             EditionManifest(generationId = "generation", jobId = null, profileId = key.profileId, itemId = key.itemId, fingerprint = "print", title = "Book", tracks = tracks, chapters = emptyList()),
         )
@@ -94,6 +101,7 @@ class SettledPauseTest {
     @After
     fun tearDown() {
         controller.release()
+        runBlocking { background.coroutineContext.job.cancelAndJoin() }
         db.close()
     }
 
