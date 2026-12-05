@@ -42,8 +42,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The foot of the player's page: the keys stand on a raised sheet of paper, the page ends in its
- * edges, and the utilities are stamped in gilt on the cloth of the binding. The gilt labels and
+ * The foot of the player's page: the page ends in round corners and its edges on the cloth of
+ * the binding, the keys stand on that cloth, and the utilities are stamped in gilt on it. The gilt labels and
  * the pale sleep countdown keep the contrast the specification asks of text over a textured
  * ground, measured on the drawn composite rather than on the palette.
  */
@@ -57,22 +57,28 @@ class PlayerBindingTest {
 
     @Test
     @Config(qualifiers = "w411dp-h914dp-xxhdpi")
-    fun theKeysStandOnPaperAndTheUtilitiesOnTheClothUnderThePagesEdges() {
+    fun theKeysAndTheUtilitiesStandOnTheClothUnderThePagesRoundFoot() {
         show()
 
         val page = compose.onRoot().captureToImage().toPixelMap()
         val back = compose.onNodeWithContentDescription(Copy.BACK_15).getUnclippedBoundsInRoot()
         val speed = compose.onNode(hasText("Speed") and hasClickAction()).getUnclippedBoundsInRoot()
         // Beside the skip key, where its shadow does not fall, and in the corner of the Speed utility.
-        val sheet = brightness(page, back.left - BESIDE, back.top + 2.dp)
-        val cloth = brightness(page, speed.left + CORNER, speed.top + CORNER)
-        assertWithMessage("paper under the keys").that(sheet).isGreaterThan(PAPER)
-        assertWithMessage("cloth under the utilities").that(cloth).isLessThan(CLOTH)
+        assertWithMessage("cloth beside the keys").that(brightness(page, back.left - BESIDE, back.top + 2.dp)).isLessThan(CLOTH)
+        assertWithMessage("cloth under the utilities").that(brightness(page, speed.left + CORNER, speed.top + CORNER)).isLessThan(CLOTH)
 
-        // Walking up from the utility, the cloth gives way to the page's edges just above it.
-        var seam = 0
-        while (seam < SEAM_MOST && brightness(page, speed.left + CORNER, speed.top - (seam + 2).dp) < PAPER) seam++
-        assertWithMessage("dp of cloth above the utility before the page's edges").that(seam).isIn(SEAM_LEAST..SEAM_MOST)
+        // Walking up from the keys, the cloth ends at the page's edges: higher at the side of the
+        // window than in its middle, where the page's round corner lets the cloth show around it.
+        fun clothUp(x: Dp): Int {
+            var rise = 0
+            while (rise < RISE_MOST && brightness(page, x, back.top - (rise + 1).dp) < EDGE) rise++
+            return rise
+        }
+        // Between the back key and the taller Play key, clear of both.
+        val middle = clothUp(back.right + BETWEEN_KEYS)
+        val side = clothUp(SIDE)
+        assertWithMessage("dp of cloth above the keys before the page's edges").that(middle).isIn(KEYS_CLEAR_LEAST..KEYS_CLEAR_MOST)
+        assertWithMessage("dp the cloth reaches higher at the page's corner").that(side - middle).isAtLeast(CORNER_RISE)
     }
 
     @Test
@@ -183,12 +189,17 @@ class PlayerBindingTest {
         /** How far beside a key or a label a reading stands, and how far into a utility's corner. */
         val BESIDE = 6.dp
         val CORNER = 2.dp
-        /** Luminance of the raised paper and of the cloth, with the surfaces' own grain. */
-        const val PAPER = 0.8f
+        /** Luminance of the cloth with its grain, and above it of the page's edges at their darkest. */
         const val CLOTH = 0.08f
-        /** The page's edges stand this far above the utilities, in dp, clear of the utility's own shape. */
-        val SEAM_LEAST = 6
-        val SEAM_MOST = 24
+        const val EDGE = 0.3f
+        /** The page's edges stand this far above the top of the back key's target, in dp. */
+        const val KEYS_CLEAR_LEAST = 6
+        const val KEYS_CLEAR_MOST = 48
+        val BETWEEN_KEYS = 12.dp
+        const val RISE_MOST = 80
+        /** Near the window's side, the page's 24 dp corner has turned about 14 dp up from its foot. */
+        val SIDE = 2.dp
+        const val CORNER_RISE = 10
         /** The share of a label's pixels counted as the cores of its strokes rather than their antialiased edge. */
         const val STROKE_SHARE = 0.03f
         const val LUMINANCE_OFFSET = 0.05f

@@ -24,8 +24,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The player's utilities stand on the cloth of the binding under the keys,
-  with the page's edges between them, as the library's bookmarks do. They
-  are stamped in gold foil, as the lettering on a binding's spine.
+- The player's page ends in rounded corners on the cloth of the binding,
+  as the library's does, and the keys and utilities stand on the cloth.
+  The utilities are stamped in gold foil, as the lettering on a spine.
 - The player's two bars are grooves pressed into the paper, and the
   chapter's is filled with a length of the oxblood place ribbon.

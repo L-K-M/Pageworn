@@ -39,16 +39,21 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -60,6 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,6 +92,14 @@ private val TAB_LABEL_SIZE = 16.sp
 private const val PAPER_ALPHA = 0.55f
 private const val CLOTH_ALPHA = 0.9f
 private const val PAGE_EDGES = 5
+/** Where the top page ends in the library's edges, how much lower each page under it shows, and their corners. */
+private val EDGES_FOOT = 4.dp
+private val EDGE_STEP = 2.2.dp
+private val EDGE_RADIUS = 12.dp
+private val EDGE_LINE = 0.7.dp
+private const val EDGE_LINE_ALPHA = 0.45f
+/** How far the deepest page under the top one is shaded from paper towards the secondary ink. */
+private const val EDGE_SHADE = 0.2f
 private const val TAB_SHADOW_ALPHA = 0.35f
 private const val UNDERLINE_DASHES = 6
 
@@ -94,28 +108,46 @@ private fun DrawScope.tile(image: ImageBitmap, alpha: Float) {
 }
 
 @Composable
-fun Modifier.paperBackground(): Modifier = paperSurface(PagewornTheme.colors.paper)
-
-/** A raised slip of the same paper, with the same grain as the page it lies on. */
-@Composable
-internal fun Modifier.raisedPaper(): Modifier = paperSurface(PagewornTheme.colors.raisedSheet)
-
-@Composable
-private fun Modifier.paperSurface(color: Color): Modifier {
+fun Modifier.paperBackground(): Modifier {
+    val colors = PagewornTheme.colors
     val highContrast = LocalHighContrast.current
     val context = LocalContext.current
     val image = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.pw_paper_day).asImageBitmap() }
-    return this.background(color).drawBehind { if (!highContrast) tile(image, PAPER_ALPHA) }
+    return this.background(colors.paper).drawBehind { if (!highContrast) tile(image, PAPER_ALPHA) }
 }
 
-/** The bottle-green bookcloth of the binding at the foot of a page. */
+/**
+ * The foot of a page lying on the binding. The page ends [radius] below the top of this modifier,
+ * with corners of that radius, and the edges of the pages under it show below. The bottle-green
+ * cloth fills the rest, around the corners too. The page itself is left clear, so the paper
+ * behind runs on into it without a seam; content stands on the cloth from [pageFootHeight] down.
+ */
 @Composable
-internal fun Modifier.clothBackground(): Modifier {
+internal fun Modifier.pageFootOnCloth(radius: Dp): Modifier {
+    val colors = PagewornTheme.colors
     val highContrast = LocalHighContrast.current
-    val context = LocalContext.current
-    val cloth = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.pw_binding_cloth).asImageBitmap() }
-    return this.background(PagewornTheme.colors.cloth).drawBehind { if (!highContrast) tile(cloth, CLOTH_ALPHA) }
+    val resources = LocalResources.current
+    val cloth = remember(resources) { ShaderBrush(ImageShader(BitmapFactory.decodeResource(resources, R.drawable.pw_binding_cloth).asImageBitmap(), TileMode.Mirror, TileMode.Mirror)) }
+    val under = lerp(colors.paper, colors.secondaryInk, EDGE_SHADE)
+    val line = colors.secondaryInk.copy(alpha = EDGE_LINE_ALPHA)
+    return drawBehind {
+        val corner = CornerRadius(radius.toPx())
+        val page = Path().apply { addRoundRect(RoundRect(0f, -corner.y * 2, size.width, corner.y, corner, corner, corner, corner)) }
+        // The page reaches up out of this modifier, so its round top and the tops of the edges stay
+        // outside the bounds.
+        clipRect {
+            clipPath(page, ClipOp.Difference) {
+                drawRect(colors.cloth)
+                if (!highContrast) drawRect(cloth, alpha = CLOTH_ALPHA)
+                edgesUnder(colors.paper, corner.y, corner, under, line)
+            }
+            drawPath(page, line, style = Stroke(EDGE_LINE.toPx()))
+        }
+    }
 }
+
+/** How far down a [pageFootOnCloth] of [radius] the page and the edges under it end. */
+internal fun pageFootHeight(radius: Dp): Dp = radius + EDGE_STEP * PAGE_EDGES + EDGE_LINE
 
 /**
  * The gold foil that marks are stamped in on the cloth, as the lettering on a binding's spine.
@@ -131,6 +163,7 @@ internal fun rememberGilt(): Brush {
 
 @Composable
 fun BindingFooter(destination: Destination, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier, topPage: Color = PagewornTheme.colors.paper) {
+    val colors = PagewornTheme.colors
     val type = PagewornTheme.type
     val reducedMotion = LocalReducedMotion.current
     val highContrast = LocalHighContrast.current
@@ -143,7 +176,9 @@ fun BindingFooter(destination: Destination, onSelect: (Destination) -> Unit, mod
     val exposed = if (largeType) 56.dp else 44.dp
     val tabTop = exposed - tabHeight * TAB_NOTCH_APEX
     val bandHeight = if (largeType) 86.dp else 68.dp
-    Column(modifier.clothBackground()) {
+    val context = LocalContext.current
+    val cloth = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.pw_binding_cloth).asImageBitmap() }
+    Column(modifier.background(colors.cloth).drawBehind { if (!highContrast) tile(cloth, CLOTH_ALPHA) }) {
         PageEdges(topPage)
         Row(Modifier.fillMaxWidth().height(bandHeight).clipToBounds().selectableGroup()) {
             for (item in Destination.entries) {
@@ -230,20 +265,34 @@ fun SectionHeader(title: String, onOpenSettings: () -> Unit) {
 
 /** The closed book below the page: the edges of the pages under it, with cloth at their corners. */
 @Composable
-internal fun PageEdges(top: Color) {
+private fun PageEdges(top: Color) {
     val colors = PagewornTheme.colors
-    val under = lerp(colors.paper, colors.secondaryInk, 0.2f)
-    val line = colors.secondaryInk.copy(alpha = 0.45f)
+    val under = lerp(colors.paper, colors.secondaryInk, EDGE_SHADE)
+    val line = colors.secondaryInk.copy(alpha = EDGE_LINE_ALPHA)
     Canvas(Modifier.fillMaxWidth().height(15.dp).clipToBounds()) {
-        val radius = CornerRadius(12.dp.toPx())
-        val stroke = Stroke(0.7.dp.toPx())
-        for (depth in PAGE_EDGES downTo 0) {
-            val bottom = (4.dp + 2.2.dp * depth).toPx().coerceAtMost(size.height)
-            val origin = Offset(0f, -radius.y * 2)
-            val page = Size(size.width, bottom + radius.y * 2)
-            drawRoundRect(if (depth == 0) top else lerp(top, under, 0.5f + 0.5f * depth / PAGE_EDGES), origin, page, radius)
-            drawRoundRect(line, origin, page, radius, style = stroke)
-        }
+        val radius = CornerRadius(EDGE_RADIUS.toPx())
+        val foot = EDGES_FOOT.toPx().coerceAtMost(size.height)
+        edgesUnder(top, foot, radius, under, line)
+        val origin = Offset(0f, -radius.y * 2)
+        val page = Size(size.width, foot + radius.y * 2)
+        drawRoundRect(top, origin, page, radius)
+        drawRoundRect(line, origin, page, radius, style = Stroke(EDGE_LINE.toPx()))
+    }
+}
+
+/**
+ * The pages under a page whose foot is [foot] down: each shows [EDGE_STEP] lower than the one
+ * above it, with corners of [radius], and the deeper ones are shaded further from [top] towards
+ * [under]. Each reaches up past the top, so only its foot shows.
+ */
+private fun DrawScope.edgesUnder(top: Color, foot: Float, radius: CornerRadius, under: Color, line: Color) {
+    val stroke = Stroke(EDGE_LINE.toPx())
+    for (depth in PAGE_EDGES downTo 1) {
+        val bottom = (foot + (EDGE_STEP * depth).toPx()).coerceAtMost(size.height)
+        val origin = Offset(0f, -radius.y * 2)
+        val page = Size(size.width, bottom + radius.y * 2)
+        drawRoundRect(lerp(top, under, 0.5f + 0.5f * depth / PAGE_EDGES), origin, page, radius)
+        drawRoundRect(line, origin, page, radius, style = stroke)
     }
 }
 

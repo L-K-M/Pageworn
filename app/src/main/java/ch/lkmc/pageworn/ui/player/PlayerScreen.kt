@@ -37,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,17 +48,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -81,7 +77,8 @@ import ch.lkmc.pageworn.core.sleep.SleepLength
 import ch.lkmc.pageworn.core.timeline.Division
 import ch.lkmc.pageworn.core.timeline.Segment
 import ch.lkmc.pageworn.ui.components.BookCover
-import ch.lkmc.pageworn.ui.components.PageEdges
+import ch.lkmc.pageworn.ui.components.Ground
+import ch.lkmc.pageworn.ui.components.LocalGround
 import ch.lkmc.pageworn.ui.components.PaperRule
 import ch.lkmc.pageworn.ui.components.PaperSheet
 import ch.lkmc.pageworn.ui.components.PencilButton
@@ -91,12 +88,12 @@ import ch.lkmc.pageworn.ui.components.RadioRow
 import ch.lkmc.pageworn.ui.components.SkipKey
 import ch.lkmc.pageworn.ui.components.TapFeel
 import ch.lkmc.pageworn.ui.components.TextAction
-import ch.lkmc.pageworn.ui.components.clothBackground
 import ch.lkmc.pageworn.ui.components.coverFitting
 import ch.lkmc.pageworn.ui.components.coverWithRibbon
 import ch.lkmc.pageworn.ui.components.feedbackClickable
+import ch.lkmc.pageworn.ui.components.pageFootHeight
+import ch.lkmc.pageworn.ui.components.pageFootOnCloth
 import ch.lkmc.pageworn.ui.components.paperBackground
-import ch.lkmc.pageworn.ui.components.raisedPaper
 import ch.lkmc.pageworn.ui.components.rememberGilt
 import ch.lkmc.pageworn.ui.model.BookFace
 import ch.lkmc.pageworn.ui.model.Copy
@@ -112,10 +109,10 @@ import ch.lkmc.pageworn.ui.theme.PagewornTheme
 
 private enum class PlayerSheet { SPEED, SEGMENTS, SLEEP }
 
-/** The deck's padding: above and below the keys, and above the utilities. A short page closes it up. */
-private enum class DeckSpacing(val top: Dp, val underKeys: Dp, val beforeUtilities: Dp) {
-    REGULAR(16.dp, 8.dp, 12.dp),
-    CLOSE(10.dp, 4.dp, 6.dp),
+/** The deck's padding: between the page's edges and the keys, and above the utilities. A short page closes it up. */
+private enum class DeckSpacing(val top: Dp, val beforeUtilities: Dp) {
+    REGULAR(14.dp, 10.dp),
+    CLOSE(8.dp, 4.dp),
 }
 
 /** Whether a utility keeps the line under its label, where Sleep shows its timer, when it is empty. */
@@ -154,11 +151,9 @@ private val ORNAMENT_DIAMOND = 6.dp
 private val ORNAMENT_CLEARANCE = 6.dp
 private const val ORNAMENT_ALPHA = 0.55f
 
-private val DECK_CORNER = 28.dp
-private val DECK_SHAPE = RoundedCornerShape(topStart = DECK_CORNER, topEnd = DECK_CORNER)
-private val DECK_LIFT = 10.dp
+/** The page's corners where it ends on the binding, round enough that the cloth shows around them. */
+private val FOOT_RADIUS = 24.dp
 private val DECK_INSET = 8.dp
-private const val DECK_EDGE_ALPHA = 0.4f
 /** Clear cloth under the utilities, as under the bookmarks, even when Android reports no inset. */
 private val CLOTH_CLEARANCE = 12.dp
 private const val UTILITY_RULE_ALPHA = 0.25f
@@ -310,33 +305,18 @@ private fun Ornament(modifier: Modifier = Modifier) {
 }
 
 /**
- * The keys on a raised sheet at the foot of the page, and the utilities on the binding under it,
- * as the mini-player sits on the sheet above the bookmarks. The sheet's top edge is pencilled and
- * the page ends in its edges below the keys; the cloth runs on under the navigation bar.
+ * The foot of the page and the binding under it, as at the foot of the destinations: the page ends
+ * in round corners with the cloth showing around them and the edges of the pages under it. The
+ * keys and the utilities stand on the cloth, which runs on under the navigation bar.
  */
 @Composable
 private fun Deck(spacing: DeckSpacing, utilities: @Composable () -> Unit, keys: @Composable ColumnScope.() -> Unit) {
-    val colors = PagewornTheme.colors
-    val edge = colors.secondaryInk.copy(alpha = if (LocalHighContrast.current) 1f else DECK_EDGE_ALPHA)
-    Column(
-        Modifier.fillMaxWidth()
-            .shadow(DECK_LIFT, DECK_SHAPE, clip = false, ambientColor = colors.primaryInk, spotColor = colors.primaryInk),
-    ) {
+    CompositionLocalProvider(LocalGround provides Ground.CLOTH) {
         Column(
-            Modifier.fillMaxWidth()
-                .clip(DECK_SHAPE)
-                .raisedPaper()
-                .drawBehind {
-                    // Only the top edge: the sheet goes on below the keys.
-                    val radius = DECK_CORNER.toPx()
-                    clipRect { drawRoundRect(edge, size = Size(size.width, size.height + radius * 2), cornerRadius = CornerRadius(radius), style = Stroke(1.dp.toPx())) }
-                }
-                .padding(top = spacing.top, bottom = spacing.underKeys),
+            Modifier.fillMaxWidth().pageFootOnCloth(FOOT_RADIUS).padding(top = pageFootHeight(FOOT_RADIUS) + spacing.top),
             horizontalAlignment = Alignment.CenterHorizontally,
-            content = keys,
-        )
-        PageEdges(colors.raisedSheet)
-        Column(Modifier.fillMaxWidth().clothBackground(), horizontalAlignment = Alignment.CenterHorizontally) {
+        ) {
+            keys()
             utilities()
             Spacer(Modifier.height(CLOTH_CLEARANCE))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
