@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import ch.lkmc.pageworn.core.BookKey
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.SkipLengths
+import ch.lkmc.pageworn.core.skip.label
 import ch.lkmc.pageworn.core.timeline.BookTimeline
 import ch.lkmc.pageworn.core.timeline.ChapterOrigin
 import ch.lkmc.pageworn.core.timeline.ChapterSpan
@@ -32,7 +35,6 @@ import ch.lkmc.pageworn.data.SleepSettings
 import ch.lkmc.pageworn.playback.EditionPlan
 import ch.lkmc.pageworn.playback.LivePlayback
 import ch.lkmc.pageworn.playback.SleepState
-import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.PlayerUiState
 import ch.lkmc.pageworn.ui.state.PlayerStates
 import ch.lkmc.pageworn.ui.theme.LocalHighContrast
@@ -67,7 +69,7 @@ class PlayerBindingTest {
         show()
 
         val page = compose.onRoot().captureToImage().toPixelMap()
-        val back = compose.onNodeWithContentDescription(Copy.BACK_15).getUnclippedBoundsInRoot()
+        val back = compose.onNodeWithContentDescription(SkipDirection.BACK.label(SkipLengths().back)).getUnclippedBoundsInRoot()
         val speed = compose.onNode(hasText("Speed") and hasClickAction()).getUnclippedBoundsInRoot()
         // Beside the skip key, where its shadow does not fall, and in the corner of the Speed utility.
         assertWithMessage("cloth beside the keys").that(brightness(page, back.left - BESIDE, back.top + 2.dp)).isLessThan(CLOTH)

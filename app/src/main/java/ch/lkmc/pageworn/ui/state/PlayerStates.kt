@@ -1,5 +1,6 @@
 package ch.lkmc.pageworn.ui.state
 
+import ch.lkmc.pageworn.core.skip.SkipLengths
 import ch.lkmc.pageworn.core.BookKey
 import ch.lkmc.pageworn.core.sleep.SleepLength
 import ch.lkmc.pageworn.data.SleepSettings
@@ -127,6 +128,7 @@ object PlayerStates {
         live: LivePlayback,
         sleepMode: SleepSettings = SleepSettings(),
         restingSpeed: Float = 1f,
+        skip: SkipLengths = SkipLengths(),
     ): PlayerUiState {
         val timeline = plan.timeline
         val isLive = live.key == plan.key
@@ -157,6 +159,7 @@ object PlayerStates {
             transportDisabledReason = failure ?: Copy.CHOOSE_START.takeIf { choiceNeeded },
             failureMessage = failure,
             speed = if (isLive) live.speed else restingSpeed,
+            skip = skip,
             sleep = sleep(live, timeline.division, sleepMode, plan.key),
             segmentsLabel = segmentsLabel(timeline.division),
             // The timeline already owns the segment list; building display rows here would format

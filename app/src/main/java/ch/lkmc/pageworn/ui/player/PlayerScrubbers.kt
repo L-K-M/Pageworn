@@ -67,8 +67,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import ch.lkmc.pageworn.core.skip.SkipDirection
+import ch.lkmc.pageworn.core.skip.label
 import ch.lkmc.pageworn.R
-import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.Format
 import ch.lkmc.pageworn.ui.model.PlayerUiState
 import ch.lkmc.pageworn.ui.theme.LocalHighContrast
@@ -214,8 +215,8 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
             contentDescription = name
             stateDescription = if (enabled) value else player.transportDisabledReason ?: value
             customActions = if (!enabled) emptyList() else listOf(
-                CustomAccessibilityAction(Copy.BACK_15) { onSeekTo((player.positionMs - BACK_MS).coerceIn(scale)); true },
-                CustomAccessibilityAction(Copy.FORWARD_30) { onSeekTo((player.positionMs + FORWARD_MS).coerceIn(scale)); true },
+                CustomAccessibilityAction(SkipDirection.BACK.label(player.skip.back)) { onSeekTo((player.positionMs - player.skip.back.millis).coerceIn(scale)); true },
+                CustomAccessibilityAction(SkipDirection.FORWARD.label(player.skip.forward)) { onSeekTo((player.positionMs + player.skip.forward.millis).coerceIn(scale)); true },
             )
         },
         thumb = {
@@ -321,5 +322,3 @@ private val NOTCH_SPACING = 6.dp
 private const val NOTCH_MARK_ALPHA = 0.35f
 private const val DISABLED_ALPHA = 0.45f
 private const val RELEASE_HOLD_MS = 1_000L
-private const val BACK_MS = 15_000L
-private const val FORWARD_MS = 30_000L

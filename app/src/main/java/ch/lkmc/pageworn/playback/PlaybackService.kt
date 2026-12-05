@@ -16,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
  * The one media library session. The UI, the notification, the lock screen, headsets, the car's
@@ -45,8 +47,6 @@ class PlaybackService : MediaLibraryService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
-            .setSeekBackIncrementMs(BookPlayer.SEEK_BACK_MS)
-            .setSeekForwardIncrementMs(BookPlayer.SEEK_FORWARD_MS)
             .build()
         val items = BookItems(this)
         val playback = PlaybackController(
@@ -66,7 +66,8 @@ class PlaybackService : MediaLibraryService() {
             scope = scope,
         )
         controller = playback
-        val player = BookPlayer(exo, playback::beforePlay, playback::keepPlayingDuringFade)
+        val skipLengths = container.settings.skipLengths
+        val player = BookPlayer(exo, playback::beforePlay, playback::keepPlayingDuringFade) { skipLengths.value }
         val cb = BookSessionCallback(packageName, container, { playback }, items)
         callback = cb
         session = MediaLibrarySession.Builder(this, player, cb)
@@ -74,6 +75,13 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(container.sessionActivity(this))
             .setMediaButtonPreferences(cb.mediaButtonPreferences(forCar = false))
             .build()
+        // Other skip lengths relabel the notification's, the lock screen's and the car's buttons.
+        scope.launch {
+            skipLengths.drop(1).collect {
+                player.skipLengthsChanged()
+                session?.let(cb::refreshSkipButtons)
+            }
+        }
         val notifications = DefaultMediaNotificationProvider.Builder(this).build().apply {
             setSmallIcon(R.drawable.ic_stat_pageworn)
         }

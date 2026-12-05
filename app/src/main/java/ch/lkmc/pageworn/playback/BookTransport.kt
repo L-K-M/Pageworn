@@ -3,6 +3,7 @@ package ch.lkmc.pageworn.playback
 import androidx.media3.session.MediaController
 import ch.lkmc.pageworn.core.BookKey
 import ch.lkmc.pageworn.core.progress.StopKind
+import ch.lkmc.pageworn.core.skip.SkipLengths
 import ch.lkmc.pageworn.data.EditionStore
 import ch.lkmc.pageworn.data.ProgressStore
 import kotlinx.coroutines.Job
@@ -16,10 +17,12 @@ class BookTransport(
     private val connection: PlayerConnection,
     private val editions: EditionStore,
     private val progress: ProgressStore,
+    /** The listener's lengths, read when the move's turn comes, as the player's own skips read them. */
+    private val skipLengths: () -> SkipLengths,
 ) {
-    fun skipBack(key: BookKey): Job = move(key, { it.seekBack() }, { it - BookPlayer.SEEK_BACK_MS })
+    fun skipBack(key: BookKey): Job = move(key, { it.seekBack() }, { it - skipLengths().back.millis })
 
-    fun skipForward(key: BookKey): Job = move(key, { it.seekForward() }, { it + BookPlayer.SEEK_FORWARD_MS })
+    fun skipForward(key: BookKey): Job = move(key, { it.seekForward() }, { it + skipLengths().forward.millis })
 
     fun seekTo(key: BookKey, positionMs: Long): Job = move(key, { it.seekTo(positionMs) }, { positionMs })
 

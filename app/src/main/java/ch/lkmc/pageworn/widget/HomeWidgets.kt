@@ -159,11 +159,11 @@ class HomeWidgets(
     }
 
     private fun readingStates(books: Flow<Books>): Flow<ReadingWidgetState?> =
-        combine(books, container.playbackHub.state) { b, live ->
+        combine(books, container.playbackHub.state, container.settings.skipLengths) { b, live, skip ->
             val book = WidgetStates.readingBook(b.editions, b.progress, live, b.lastActive, b.problem)
             val plan = book?.let { plans.plan(it.edition) }
             if (book == null || plan == null) null
-            else WidgetStates.reading(book, plan, b.progress[plan.key], live, b.problem, b.settling)
+            else WidgetStates.reading(book, plan, b.progress[plan.key], live, b.problem, b.settling, skip)
         }.distinctUntilChanged()
 
     private fun shelfStates(books: Flow<Books>): Flow<ShelfWidgetState> =

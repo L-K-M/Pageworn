@@ -1,5 +1,6 @@
 package ch.lkmc.pageworn.widget
 
+import ch.lkmc.pageworn.core.skip.SkipLengths
 import ch.lkmc.pageworn.core.BookKey
 import ch.lkmc.pageworn.data.DownloadedOrder
 import ch.lkmc.pageworn.data.db.BookProgressEntity
@@ -46,6 +47,7 @@ data class ReadingWidgetState(
     val key: WidgetKey?,
     val notice: String?,
     val destination: WidgetDestination,
+    val skip: SkipLengths = SkipLengths(),
 )
 
 /** Why a book on the shelf has no key. */
@@ -89,6 +91,7 @@ object WidgetStates {
         live: LivePlayback,
         problem: PlayProblem?,
         settling: SettlingTap?,
+        skip: SkipLengths = SkipLengths(),
     ): ReadingWidgetState {
         val player = PlayerStates.player(plan, book.edition, progress, live)
         val moving = live.key == plan.key && live.isPlaying
@@ -112,6 +115,7 @@ object WidgetStates {
             ),
             notice = notice,
             destination = book.destination,
+            skip = skip,
         )
     }
 
