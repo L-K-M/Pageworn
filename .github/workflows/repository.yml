@@ -23,6 +23,7 @@ jobs:
           set -euo pipefail
           shellcheck -x scripts/*.sh
           scripts/check_apk_notices_test.sh
+          scripts/build_test.sh
           [[ "$(scripts/release-version.sh 1.2.3)" == 1002003 ]]
           [[ "$(scripts/release-version.sh 0.0.1)" == 1 ]]
           [[ "$(scripts/release-version.sh 2099.999.999)" == 2099999999 ]]

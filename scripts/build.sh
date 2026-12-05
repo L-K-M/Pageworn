@@ -100,10 +100,37 @@ if ! adb="$(android_adb)"; then
   exit 1
 fi
 
-if ! serial="$("$adb" get-serialno)" || [[ -z "$serial" || "$serial" == unknown ]] ||
-  [[ "$("$adb" -s "$serial" get-state)" != device ]]; then
-  echo 'error: connect an authorized device or emulator. Set ANDROID_SERIAL when several are attached.' >&2
+# Enumerate devices ourselves: adb get-serialno only reports that there are
+# several, without naming them.
+device_listing="$("$adb" devices -l | sed -e '1d' -e '/^[[:space:]]*$/d')"
+ready_serials="$(printf '%s\n' "$device_listing" | awk '$2 == "device" {print $1}')"
+ready_count="$(printf '%s\n' "$ready_serials" | awk 'NF {n++} END {print n + 0}')"
+
+if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+  if ! printf '%s\n' "$ready_serials" | grep -qxF -- "$ANDROID_SERIAL"; then
+    echo "error: ANDROID_SERIAL=$ANDROID_SERIAL is not an attached, authorized device or emulator." >&2
+    if [[ -n "$device_listing" ]]; then
+      echo 'adb devices -l reports:' >&2
+      printf '%s\n' "$device_listing" | sed 's/^/  /' >&2
+    fi
+    exit 1
+  fi
+  serial="$ANDROID_SERIAL"
+elif [[ "$ready_count" -eq 0 ]]; then
+  echo 'error: connect an authorized device or emulator.' >&2
+  if [[ -n "$device_listing" ]]; then
+    echo 'Attached but not ready:' >&2
+    printf '%s\n' "$device_listing" | sed 's/^/  /' >&2
+  fi
   exit 1
+elif [[ "$ready_count" -gt 1 ]]; then
+  echo 'error: more than one device or emulator is attached:' >&2
+  printf '%s\n' "$device_listing" | sed 's/^/  /' >&2
+  echo 'Set ANDROID_SERIAL to choose one, for example:' >&2
+  echo "  ANDROID_SERIAL=$(printf '%s\n' "$ready_serials" | awk 'NR == 1') scripts/build.sh --install" >&2
+  exit 1
+else
+  serial="$ready_serials"
 fi
 
 "${gradle[@]}"
