@@ -21,8 +21,9 @@ signing key and an equal or greater version code to replace an installed copy.
 
 Android CI builds the debug APK, runs Android lint, compiles the instrumented
 tests and runs JVM tests on every push and pull request.
-The **Repository checks** workflow separately validates the scripts and release
-version encoding, including before the Android project lands. Emulator and
+The **Repository checks** workflow separately validates the scripts, including
+the APK notice check against fixture archives, and the release version encoding,
+including before the Android project lands. Emulator and
 physical-device checks follow the [milestone plan](docs/06-delivery-and-tests.md).
 
 ## Pull request review
