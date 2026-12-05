@@ -20,8 +20,15 @@ label=${2:-$apk}
   echo "::error::$apk not found; did a previous step build the APK?"
   exit 1
 }
+# Read the whole listing before checking it. Filtering the listing into grep -q
+# ends the pipe as soon as grep matches, and unzip then dies of SIGPIPE, which
+# pipefail reports as a missing entry.
+listing=$(unzip -Z1 "$apk") || {
+  echo "::error::$label is not a readable archive"
+  exit 1
+}
 for entry in res/raw/aboutlibraries.json res/raw/spectral_ofl.txt res/raw/pw_sound_credits.txt; do
-  unzip -l "$apk" "$entry" | grep -q "$entry" || {
+  grep -qxF -- "$entry" <<< "$listing" || {
     echo "::error::$entry missing from $label"
     exit 1
   }
