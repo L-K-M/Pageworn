@@ -159,19 +159,19 @@ class SleepTimerTest {
     }
 
     @Test
-    fun theVolumeFadesOverTheLastThreeSecondsAndTheStopIsTimed() {
+    fun theVolumeFadesOverTheLastSevenAndAHalfSecondsAndTheStopIsTimed() {
         sleep.choose(SleepLength.Minutes(1))
         start()
 
-        elapse(MINUTE - 4_000)
+        elapse(MINUTE - 8_000)
         assertThat(player.volume).isEqualTo(1f)
 
-        elapse(2_500)
-        // 1.5 s of 3 s left: the volume follows the square of the share left.
+        elapse(4_250)
+        // Half the fade remains, so the squared volume is one quarter.
         assertThat(player.volume).isWithin(0.08f).of(0.25f)
         assertThat(player.wantsToPlay).isTrue()
 
-        elapse(1_600)
+        elapse(3_850)
         assertThat(player.wantsToPlay).isFalse()
         assertThat(player.volume).isLessThan(0.05f)
         assertThat(hub.state.value.sleep).isEqualTo(SleepState.Off)
@@ -180,6 +180,47 @@ class SleepTimerTest {
         // The next start is heard at full volume.
         controller.beforePlay()
         assertThat(player.volume).isEqualTo(1f)
+    }
+
+    @Test
+    fun timedExpiryMovesThePlayerAndSavedPlaceBackTenSecondsOnce() {
+        sleep.choose(SleepLength.Minutes(1))
+        start()
+        elapse(MINUTE + 500)
+
+        val replay = POSITION_MS - 10_000
+        assertThat(player.positionMs).isEqualTo(replay)
+        assertThat(hub.state.value.positionMs).isEqualTo(replay)
+        assertThat(writes.last()).isEqualTo(replay to StopKind.TIMED)
+        start()
+        assertThat(player.positionMs).isEqualTo(replay)
+    }
+
+    @Test
+    fun latePauseCannotReplaceTheTimedRewindAndAManualSeekTakesPriority() {
+        sleep.choose(SleepLength.Minutes(1))
+        start()
+        player.deferStop = true
+        elapse(MINUTE + 500)
+        player.flushDeferred()
+        elapse(500)
+        assertThat(writes.last()).isEqualTo((POSITION_MS - 10_000) to StopKind.TIMED)
+
+        player.exo.seekTo(40_000)
+        elapse(6 * MINUTE)
+        start()
+        assertThat(player.positionMs).isEqualTo(40_000L)
+    }
+
+    @Test
+    fun timedExpiryNearTheStartRewindsOnlyToZero() {
+        sleep.choose(SleepLength.Minutes(1))
+        player.positionMs = 5_000
+        start()
+        elapse(MINUTE + 500)
+
+        assertThat(player.positionMs).isEqualTo(0L)
+        assertThat(writes.last()).isEqualTo(0L to StopKind.TIMED)
     }
 
     @Test
@@ -454,8 +495,13 @@ class SleepTimerTest {
         val exo = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java)) { _, method, args ->
             when (method.name) {
                 "addListener" -> { listener = args[0] as Player.Listener; null }
-                // A resume rewind seeks; this player stays where it is.
-                "removeListener", "setPlaybackSpeed", "seekTo", "prepare" -> null
+                "removeListener", "setPlaybackSpeed", "prepare" -> null
+                "seekTo" -> {
+                    val from = positionInfo()
+                    positionMs = args.last() as Long
+                    listener?.onPositionDiscontinuity(from, positionInfo(), Player.DISCONTINUITY_REASON_SEEK)
+                    null
+                }
                 "setMediaSource" -> { if (args.size == 2) positionMs = args[1] as Long; null }
                 "createMessage" -> {
                     val holder = arrayOfNulls<PlayerMessage>(1)
@@ -493,6 +539,8 @@ class SleepTimerTest {
                 else -> error("The controller asked the player for ${method.name}")
             }
         } as ExoPlayer
+
+        private fun positionInfo() = Player.PositionInfo(null, 0, item, null, 0, positionMs, positionMs, -1, -1)
 
         fun play() {
             if (wantsToPlay) return

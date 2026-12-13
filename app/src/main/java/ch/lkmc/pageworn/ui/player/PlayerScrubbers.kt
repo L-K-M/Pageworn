@@ -105,7 +105,7 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
             onSeekTo = onSeekTo,
         )
         // The bar's round ends sit half a thumb in, and the times under them.
-        Row(Modifier.fillMaxWidth().tuckUnderBar().padding(horizontal = ScrubberLook.SEGMENT.thumbSize / 2), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().tuckUnderBar(ScrubberLook.SEGMENT).padding(horizontal = ScrubberLook.SEGMENT.thumbSize / 2), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(elapsed, color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time)
             Text(
                 segment.target?.let { Format.remaining(segmentScale.last - it.positionMs) } ?: state.remainingText,
@@ -113,7 +113,7 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
             )
         }
         Scrubber(ScrubberLook.BOOK, book, bookPosition, bookScale, state, name = "Book position", value = bookLine, onSeekTo = onSeekTo, boundariesMs = boundaries)
-        Text(bookLine, Modifier.tuckUnderBar(), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time, textAlign = TextAlign.Center)
+        Text(bookLine, Modifier.tuckUnderBar(ScrubberLook.BOOK), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time, textAlign = TextAlign.Center)
     }
 }
 
@@ -121,9 +121,9 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
  * Draws a line of times up into the bar above it, whose touch height reaches well below the bar
  * itself, and takes that much less room, so each scale reads as one with its times.
  */
-private fun Modifier.tuckUnderBar() = layout { measurable, constraints ->
+private fun Modifier.tuckUnderBar(look: ScrubberLook) = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    val tuck = TIMES_TUCK.roundToPx().coerceAtMost(placeable.height)
+    val tuck = (look.touchHeight / 2 - TIMES_OFFSET).roundToPx().coerceAtMost(placeable.height)
     layout(placeable.width, placeable.height - tuck) { placeable.place(0, -tuck) }
 }
 
@@ -134,9 +134,9 @@ private enum class BarFill { RIBBON, GRAPHITE }
  * The whole-book scale is slimmer and drawn in graphite, so the two never read as one another. Each
  * thumb is a bead made from a key's face: oxblood like the Play key on the chapter, ivory on the book.
  */
-private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, @DrawableRes val bead: Int, val fill: BarFill, val tag: String) {
-    SEGMENT(8.dp, 20.dp, R.drawable.pw_key_oxblood, BarFill.RIBBON, "chapterScrubberThumb"),
-    BOOK(5.dp, 14.dp, R.drawable.pw_key_ivory_round, BarFill.GRAPHITE, "bookScrubberThumb"),
+private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, val touchHeight: Dp, @DrawableRes val bead: Int, val fill: BarFill, val tag: String) {
+    SEGMENT(8.dp, 20.dp, 64.dp, R.drawable.pw_key_oxblood, BarFill.RIBBON, "chapterScrubberThumb"),
+    BOOK(5.dp, 14.dp, 48.dp, R.drawable.pw_key_ivory_round, BarFill.GRAPHITE, "bookScrubberThumb"),
 }
 
 /** Where a finger holds a scrubber, on the scale it had when it was touched. */
@@ -223,8 +223,8 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
             // The slider lays its bar out from this box's width, so it keeps the bead's width; the
             // square inside gives the thumb a 48 dp presence, and the bead is what shows. The
             // slider's own gesture area is the whole bar, so the square is only a bounds node.
-            Box(Modifier.size(look.thumbSize, SCRUBBER_TARGET), contentAlignment = Alignment.Center) {
-                Box(Modifier.requiredSize(SCRUBBER_TARGET, SCRUBBER_TARGET).testTag(look.tag))
+            Box(Modifier.size(look.thumbSize, look.touchHeight), contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredSize(THUMB_TARGET).testTag(look.tag))
                 if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))
                 val lift = if (enabled) BEAD_LIFT else 0.dp
                 Image(
@@ -304,14 +304,14 @@ private fun Modifier.notched(notchesMs: List<Long>, scale: LongRange, filledFrac
         }
     }
 
-private val SCRUBBER_TARGET = 48.dp
+private val THUMB_TARGET = 48.dp
 /** The groove is secondary ink this strong over the paper, the Material track colour with the grain left in. */
 private const val GROOVE_ALPHA = 0.22f
 /** The shadow on the groove's upper wall, and how far down the bar it fades out. */
 private const val GROOVE_SHADE_ALPHA = 0.2f
 private const val GROOVE_SHADE_DEPTH = 0.55f
-/** How far a line of times rises into the touch height below its bar, which leaves a clear gap. */
-private val TIMES_TUCK = 12.dp
+/** Distance from the centre of either bar to the top of its times, independent of touch height. */
+private val TIMES_OFFSET = 12.dp
 private val FOCUS_RING = 10.dp
 /** A bead stands a little proud of its bar, as a key does of the page. */
 private val BEAD_LIFT = 2.dp

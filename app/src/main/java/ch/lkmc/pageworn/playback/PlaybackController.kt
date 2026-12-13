@@ -75,8 +75,11 @@ class PlaybackController(
     /** The save of the last pause, for as long as it is the book's latest one. */
     private var pauseSaved: Saved? = null
 
-    /** Stop kind for the pause the controller itself is about to cause (a timer). */
-    private var pauseCause: StopKind? = null
+    /** Timer stops save their own place, even when the renderer reports the pause later. */
+    private var timerPausePending = false
+
+    /** The pause and seek of a timed stop are one change to the published position. */
+    private var applyingSleepRewind = false
 
     var sleep: SleepState = SleepState.Off
         private set
@@ -151,7 +154,7 @@ class PlaybackController(
                 // Book switch: checkpoint the old book now, release its timer and reader.
                 saveSettledPause()
                 checkpointIfPlaying()
-                pauseCause = null
+                timerPausePending = false
                 clearSleep()
                 clippedAtMs = null
                 // Playback goes on with the new book: that is a start, with a fresh timer.
@@ -190,9 +193,8 @@ class PlaybackController(
     fun beforePlay() {
         // A fade that stopped the last play left the volume low.
         restoreVolume()
-        // A fresh play invalidates any pause kind a timer armed, even when ExoPlayer coalesces
-        // the pause into this start and never reports the paused state.
-        pauseCause = null
+        // ExoPlayer can coalesce the timer pause into this start without reporting a pause.
+        timerPausePending = false
         val book = loaded
         if (book == null) {
             timerOnPlaying = true
@@ -237,26 +239,20 @@ class PlaybackController(
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (isPlaying) {
             startResolved = false
-            // A new play ends any pause kind a timer armed for the previous stop.
-            pauseCause = null
+            timerPausePending = false
             failed = false
             played = true
             if (fadeJob == null) restoreVolume()
             if (timerOnPlaying) loaded?.let(::startTimer)
         } else if (wasPlaying && exo.playbackState != Player.STATE_ENDED && exo.playerError == null) {
-            val kind = pauseCause ?: StopKind.ORDINARY
-            pauseCause = null
-            if (kind != StopKind.EXACT) {
-                val before = loaded?.saved
-                checkpoint(kind, listened = true)
-                pauseSaved = loaded?.saved?.takeIf { it !== before }
-            } else {
-                // This pause wrote nothing new; don't leave a snapshot from an earlier pause behind.
+            if (timerPausePending) {
+                timerPausePending = false
                 pauseSaved = null
+            } else {
+                val before = loaded?.saved
+                checkpoint(StopKind.ORDINARY, listened = true)
+                pauseSaved = loaded?.saved?.takeIf { it !== before }
             }
-            // An exact stop is a timer boundary, which already committed its place. The renderer
-            // can creep a few milliseconds past that boundary before the pause lands; re-saving
-            // the live position would move the next resume into the following segment.
         }
         wasPlaying = isPlaying
         publish()
@@ -281,8 +277,13 @@ class PlaybackController(
             // Invalidate samples from before the seek; commit the resolved position once ready there.
             // From here the player's position is the seek's, also if that seek fails: no pause settles there.
             pauseSaved = null
+            pendingSeekKind = when {
+                applyingSleepRewind -> StopKind.TIMED
+                pendingSeek && reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT -> pendingSeekKind
+                exo.playWhenReady -> StopKind.ORDINARY
+                else -> StopKind.EXACT
+            }
             pendingSeek = true
-            pendingSeekKind = if (exo.playWhenReady) StopKind.ORDINARY else StopKind.EXACT
             played = false
             retargetSleepAfterSeek(newPosition.positionMs)
             if (exo.playbackState == Player.STATE_READY) commitSeek()
@@ -340,7 +341,7 @@ class PlaybackController(
         pendingSeek = false
         // A failure stops audible playback as an ordinary stop. The timer-boundary branch below
         // is the exception and commits its own exact place.
-        pauseCause = null
+        timerPausePending = false
         val timer = sleep as? SleepState.EndOf
         exo.playWhenReady = false
         val position = snapToBoundary(exo.currentPosition)
@@ -405,9 +406,7 @@ class PlaybackController(
     /** Saves the current position of the loaded book if the player still holds it. */
     fun checkpoint(kind: StopKind, listened: Boolean) {
         val book = loaded ?: return
-        // An armed exact stop owns the place until its pause callback lands. A periodic tick or
-        // a book switch in that window must not persist the renderer's crept position.
-        if (pauseCause == StopKind.EXACT) return
+        if (timerPausePending) return
         if (!playerHolds(book)) return
         if (pendingSeek) return
         // A finished book keeps its finished place until Replay or a seek moves it; switching to
@@ -608,10 +607,7 @@ class PlaybackController(
         sleep = SleepState.Off
         stopFade()
         sleepSettings.recordStop(SleepLength.EndOfSegment)
-        // ExoPlayer reports the pause itself inline, but the renderer's isPlaying change comes
-        // later. Mark the pause exact first, so that late checkpoint cannot store an ordinary
-        // stop over the boundary and undo the exact resume the chapter rules require.
-        pauseCause = if (exo.isPlaying) StopKind.EXACT else null
+        timerPausePending = exo.isPlaying
         if (exo.playWhenReady) {
             exo.pause()
         }
@@ -629,9 +625,19 @@ class PlaybackController(
         stopFade()
         sleepSettings.recordStop(timed.length)
         if (exo.isPlaying) {
-            // A timed stop of audible playback: the pause saves the place with the timed stop kind.
-            pauseCause = StopKind.TIMED
-            exo.pause()
+            // Save before seeking so the replay point survives a release while the seek buffers.
+            val replayMs = (exo.currentPosition - SLEEP_REPLAY_MS).coerceAtLeast(0L)
+            timerPausePending = true
+            applyingSleepRewind = true
+            try {
+                exo.pause()
+                if (loaded?.let(::playerHolds) == true) {
+                    save(replayMs, StopKind.TIMED, listened = true)
+                    exo.seekTo(replayMs)
+                }
+            } finally {
+                applyingSleepRewind = false
+            }
         } else if (exo.playWhenReady && exo.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
             // Expiry while playback waits for data (after a seek, or for a read retry): the timer
             // stops playback that was asked for, so it saves the timed stop kind, and the data
@@ -719,6 +725,7 @@ class PlaybackController(
     // --- Publishing ----------------------------------------------------------------------------
 
     private fun publish() {
+        if (applyingSleepRewind) return
         val book = loaded
         // After a failure the player may rest at a failed seek's target; the place is the saved one.
         val held = book != null && playerHolds(book)
@@ -762,9 +769,10 @@ class PlaybackController(
 
         private const val MINUTE_MS = 60_000L
 
-        /** The volume falls to silence over the last three seconds before a timer stops playback. */
-        const val FADE_MS = 3_000L
+        /** The volume falls to silence over the last 7.5 seconds of wall time before a timer stops playback. */
+        const val FADE_MS = 7_500L
         private const val FADE_STEP_MS = 50L
+        private const val SLEEP_REPLAY_MS = 10_000L
 
         /** A Play this soon after a timer stopped playback runs a timer of the same length again. */
         const val RECENT_STOP_MS = 5 * 60_000L
