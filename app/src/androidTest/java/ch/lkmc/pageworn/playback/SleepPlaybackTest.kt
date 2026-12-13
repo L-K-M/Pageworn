@@ -405,7 +405,7 @@ class SleepPlaybackTest {
     }
 
     @Test
-    fun a12bTimedStopsRewindOnlyAfterFiveMinutesAndLaterSeeksTakePriority() {
+    fun a12bTimedStopsRewindAtExpiryAndAfterARestAndLaterSeeksTakePriority() {
         val file = Fixtures.install("fmt-mp3-vbr-long").single()
         val book = TestApp.key("long-vbr")
         runBlocking {
@@ -429,7 +429,8 @@ class SleepPlaybackTest {
                 c.setSleep(PagewornCommands.SLEEP_TIMED, 15)
                 clock.advance(15 * 60_000L)
                 val stop = awaitSleepStop("timed stop near $positionMs ms").positionMs
-                assertThat(stop in positionMs..(positionMs + 1_000)).isTrue()
+                val replay = positionMs - 10_000
+                assertThat(stop in (replay - 100)..(replay + 1_000)).isTrue()
                 return saved(book) { it.stopKind == StopKind.TIMED && it.positionMs in (stop - 100)..(stop + 100) }.positionMs
             }
 
@@ -520,8 +521,8 @@ class SleepPlaybackTest {
             val deadline = (liveWhen { it.isPlaying && it.sleep is SleepState.Timed }.sleep as SleepState.Timed).deadlineElapsedMs
             assertThat(c.volume).isEqualTo(1f)
 
-            clock.elapsed = deadline - 1_500
-            c.awaitUntil(description = "fading") { volume in 0.01f..0.5f }
+            clock.elapsed = deadline - 3_750
+            c.awaitUntil(description = "halfway through the fade") { volume in 0.2f..0.3f }
             // Pause during the fade keeps the book playing with a fresh timer at full volume.
             c.pause()
             val kept = liveWhen { it.sleep is SleepState.Timed && (it.sleep as SleepState.Timed).deadlineElapsedMs > deadline }
@@ -545,14 +546,14 @@ class SleepPlaybackTest {
     fun a13eEndOfChapterFadesAtDoubleSpeedAndStillStopsOnTheBoundary() {
         val book = TestApp.publishBoundaryBook()
         onMain {
-            val c = load(book, 133_000)
+            val c = load(book, 123_000)
             c.setPlaybackSpeed(2f)
             c.setSleep(PagewornCommands.SLEEP_END_OF_SEGMENT)
             withLockedScreen {
                 c.play()
-                c.awaitUntil(description = "full volume well before the boundary") { isPlaying && currentPosition in 133_000..133_900 && volume == 1f }
-                // 3 s of wall time at 2x is the last 6 s of the chapter.
-                c.awaitUntil(10_000, "fading in the chapter's last seconds") { currentPosition >= 137_500 && volume < 0.5f }
+                c.awaitUntil(description = "full volume well before the boundary") { isPlaying && currentPosition in 123_000..124_500 && volume == 1f }
+                // 7.5 s of wall time at 2x is the last 15 s of the chapter.
+                c.awaitUntil(10_000, "fading in the chapter's last seconds") { currentPosition in 131_000..134_000 && volume < 0.5f }
                 // No key is pressed here: a Play or Pause during the fade would keep the book playing.
                 val stopped = awaitSleepStop("end of chapter after the fade at 2x")
                 assertWithMessage("stopped at ${stopped.positionMs} ms").that(stopped.positionMs in 139_950..140_100).isTrue()

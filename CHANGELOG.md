@@ -27,6 +27,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Sleep fades out over 7.5 seconds. A timed stop moves the play position
+  back ten seconds so you can hear the last words again.
+- The upper timeline in the player has a taller touch target.
+
 - The player's page ends in rounded corners on the cloth of the binding,
   as the library's does, and the keys and utilities stand on the cloth.
   The utilities are stamped in gold foil, as the lettering on a spine.

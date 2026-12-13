@@ -308,7 +308,7 @@ class RestartTest {
                 c.release()
             }
         }
-        assertThat(stopped.positionMs in 600_000..601_000).isTrue()
+        assertThat(stopped.positionMs in 589_900..591_000).isTrue()
         RestartMarker.write("a12b", mapOf("position" to stopped.positionMs, "wall" to clock.wall))
     }
 
