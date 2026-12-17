@@ -1,0 +1,120 @@
+name: Pageworn
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 293A48LC7B
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "1.0"
+    SUPPORTS_MACCATALYST: NO
+packages:
+  ogg:
+    url: https://github.com/sbooth/ogg-binary-xcframework
+    exactVersion: 0.1.3
+  vorbis:
+    url: https://github.com/sbooth/vorbis-binary-xcframework
+    exactVersion: 0.1.2
+  opus:
+    url: https://github.com/sbooth/opus-binary-xcframework
+    exactVersion: 0.3.0
+targetTemplates:
+  Common:
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+    platform: iOS
+    entitlements:
+      path: ${target_name}.entitlements
+      properties:
+        com.apple.security.application-groups: [group.ch.lkmc.pageworn]
+    sources:
+      - Shared
+      - path: ../app/src/main/res/drawable-nodpi
+        buildPhase: resources
+      - path: ../app/src/main/res/font
+        buildPhase: resources
+    info:
+      path: ${target_name}-Info.plist
+      properties:
+        CFBundleDisplayName: Pageworn
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts: [spectral_regular.ttf, spectral_medium.ttf, spectral_semibold.ttf, spectral_bold.ttf, spectral_italic.ttf, spectral_medium_italic.ttf]
+targets:
+  Pageworn:
+    templates: [Common]
+    type: application
+    sources:
+      - Pageworn
+      - Assets.xcassets
+      - Notices
+      - path: ../app/src/main/res/raw
+        buildPhase: resources
+      - path: ../LICENSE
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.lkmc.pageworn
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) PAGEWORN_APP
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: PagewornWidgets
+      - package: ogg
+      - package: opus
+      - package: vorbis
+    info:
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Pageworn connects to your Audiobookshelf server to browse and download books.
+        UIBackgroundModes: [audio, processing]
+        BGTaskSchedulerPermittedIdentifiers: ["ch.lkmc.pageworn.download.*","ch.lkmc.pageworn.download.queue"]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarLibrary
+        UIUserInterfaceStyle: Light
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [pageworn]
+  PagewornWidgets:
+    templates: [Common]
+    type: app-extension
+    sources: [Widgets]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.lkmc.pageworn.widgets
+        SKIP_INSTALL: YES
+    info:
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  PagewornTests:
+    type: bundle.unit-test
+    platform: iOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ch.lkmc.pageworn.tests
+    dependencies:
+      - target: Pageworn
+    sources:
+      - Tests
+      - path: ../app/src/test/resources/abs/v2.38.0
+        type: folder
+        buildPhase: resources
+schemes:
+  Pageworn:
+    build:
+      targets:
+        Pageworn: all
+    test:
+      targets: [PagewornTests]

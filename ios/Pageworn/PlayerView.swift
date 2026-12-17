@@ -1,0 +1,322 @@
+import SwiftUI
+
+struct MiniPlayer: View {
+    @Environment(Reader.self) var reader
+    let edition: Edition
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 12) {
+                Button {
+                    reader.showPlayer = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Cover(book: edition.book, local: edition, size: 44, ribbon: false)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(edition.book.title).font(.book(16, "SemiBold")).lineLimit(1)
+                            Text(reader.player.segment?.title ?? "").font(.footnote).foregroundStyle(Color.pencil)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityHint("Open player")
+                if !edition.damaged { PlayKey(book: edition.book) }
+            }.padding(.horizontal, 18).padding(.vertical, 6)
+        }
+    }
+}
+
+private enum PlayerSheet: String, Identifiable {
+    case speed = "Speed", segments = "Chapters", sleep = "Sleep timer"
+    var id: Self { self }
+}
+
+struct PlayerView: View {
+    @Environment(Reader.self) var reader
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.dynamicTypeSize) var textSize
+    @Environment(\.colorSchemeContrast) var contrast
+    @State private var sheet: PlayerSheet?
+    @State private var preview: Double?
+    private var player: Playback { reader.player }
+    private var time: Double { preview ?? player.position }
+    private var speed: String { reader.shelf.speed.formatted() + "×" }
+
+    var body: some View {
+        GeometryReader { geo in
+            if let book = reader.current {
+                let compact = geo.size.height < 620 || textSize.isAccessibilitySize
+                let size = min(geo.size.width * 0.62, max(112, geo.size.height - (compact ? 460 : 506)))
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            Cover(book: book.book, local: book, size: size, ribbon: false)
+                                .padding(.top, 18)
+                            Text(book.book.title).font(.book(23, "Bold")).multilineTextAlignment(.center)
+                                .accessibilityAddTraits(.isHeader)
+                            if !book.book.author.isEmpty {
+                                Text(book.book.author.uppercased()).font(.book(14, "Medium")).tracking(1.15)
+                                    .multilineTextAlignment(.center).foregroundStyle(Color.pencil)
+                            }
+                            Divider().padding(.horizontal, 30)
+                            if let message = player.notice { Text(message).font(.subheadline) }
+                            if let choice = player.choice {
+                                Text("Choose where to start").font(.book(18, "Bold"))
+                                Text(
+                                    "Previous position \(clockTime(choice.position)) · New duration \(clockTime(book.timeline.duration))"
+                                )
+                                Button("Use previous position") { player.resolve(true) }
+                                Button("Start over") { player.resolve(false) }
+                            } else if book.damaged {
+                                if let job = reader.job(book.id) {
+                                    TransferStatus(job: job)
+                                    TransferAction(job: job)
+                                } else {
+                                    Button("Repair download") { reader.download(book.book) }
+                                }
+                                if let error = reader.bookErrors[book.id] { Text(error) }
+                            } else {
+                                scrubbers(book.timeline)
+                            }
+                        }
+                        .padding(.horizontal, 22).padding(.bottom, 16)
+                        .frame(minHeight: max(0, geo.size.height - (compact ? 168 : 205)), alignment: .center)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .overlay(alignment: .topLeading) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Mark("collapse", 24).frame(width: 48, height: 48).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Close player").padding(.leading, 8)
+                    }
+                    .boundPage()
+                    deck(book, compact: compact)
+                }
+                .sheet(item: $sheet) { which in
+                    PlayerOptions(which: which, edition: book)
+                        .presentationDetents(
+                            which == .segments || textSize.isAccessibilitySize ? [.large] : [.medium, .large]
+                        )
+                        .presentationDragIndicator(.visible)
+                }
+            }
+        }
+        .background(alignment: .top) { Color.paper.frame(height: 1).ignoresSafeArea(edges: .top) }
+        .background { Paper(cloth: true).ignoresSafeArea() }
+        .onChange(of: reader.shelf.active) { if reader.current == nil { dismiss() } }
+    }
+
+    private func scrubbers(_ map: Timeline) -> some View {
+        let segment = map.segments[map.index(at: time)]
+        return VStack(spacing: 0) {
+            Text(segment.title).font(.book(17, "MediumItalic")).multilineTextAlignment(.center)
+            Groove(
+                title: segment.title, range: segment.start...segment.end, position: time, preview: $preview,
+                seek: player.seek)
+            HStack {
+                Text(clockTime(time - segment.start))
+                Spacer()
+                Text("−" + clockTime(ceil(segment.end - time)))
+            }
+            Groove(
+                title: "Book", range: 0...map.duration, position: time, preview: $preview,
+                marks: map.segments.map(\.start), seek: player.seek)
+            Text("Book · \(clockTime(time)) of \(clockTime(map.duration))").foregroundStyle(Color.pencil)
+        }.font(.book(15)).monospacedDigit()
+    }
+
+    private func deck(_ book: Edition, compact: Bool) -> some View {
+        let disabled = book.damaged || player.choice != nil
+        return VStack(spacing: compact ? 4 : 12) {
+            HStack(spacing: 12) {
+                skip(reader.shelf.back, back: true)
+                PlayKey(book: book.book, size: compact ? 66 : 82).frame(maxWidth: .infinity)
+                skip(reader.shelf.forward, back: false)
+            }.disabled(disabled).opacity(disabled ? 0.5 : 1)
+            HStack(alignment: .top, spacing: 0) {
+                utility(.speed, "Speed") {
+                    if reader.shelf.speed == 1 {
+                        Mark("speed_1x", 28)
+                    } else {
+                        Text(speed).font(.book(20, "MediumItalic")).minimumScaleFactor(0.55)
+                    }
+                }.accessibilityValue(speed)
+                rule
+                utility(.segments, book.timeline.division) { Mark("chapters", 28) }.disabled(disabled)
+                rule
+                utility(.sleep, "Sleep") { Mark("sleep", 28) }.accessibilityValue(
+                    player.sleepLabel.isEmpty ? "Off" : player.sleepLabel)
+            }
+            .foregroundStyle(contrast == .increased ? Color.paper : Color.gilt)
+        }.padding(.horizontal, 14).padding(.top, compact ? 6 : 14).padding(.bottom, 4)
+    }
+
+    private var rule: some View { Rectangle().fill(Color.gilt.opacity(0.4)).frame(width: 1, height: 48) }
+
+    private func utility<Icon: View>(_ kind: PlayerSheet, _ title: String, @ViewBuilder icon: () -> Icon) -> some View {
+        Button {
+            reader.sound(); sheet = kind
+        } label: {
+            VStack(spacing: 0) {
+                icon().frame(height: 30)
+                Text(title).font(.book(15, "Medium")).lineLimit(1).minimumScaleFactor(0.55)
+                Text(kind == .sleep ? player.sleepLabel : " ").font(.book(13)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.5).frame(minHeight: 18)
+            }.frame(maxWidth: .infinity).contentShape(Rectangle())
+        }.buttonStyle(KeyStyle()).accessibilityLabel(title)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func skip(_ seconds: Int, back: Bool) -> some View {
+        Button {
+            reader.sound(key: true); player.skip(back ? -seconds : seconds)
+        } label: {
+            Group {
+                if (back && seconds == 15) || (!back && seconds == 30) {
+                    Image(art: back ? "pw_rewind_15" : "pw_forward_30").resizable().scaledToFit()
+                } else {
+                    Image(art: "pw_key_ivory_skip").resizable().scaledToFit().overlay {
+                        VStack(spacing: -3) {
+                            Image(systemName: back ? "arrow.uturn.backward" : "arrow.uturn.forward").font(
+                                .system(size: 12, weight: .medium))
+                            Text("\(seconds)").font(.custom("Spectral-Bold", fixedSize: 17))
+                        }.foregroundStyle(Color.ink)
+                    }
+                }
+            }.frame(maxWidth: 84, maxHeight: 48).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+        }.buttonStyle(KeyStyle()).accessibilityLabel((back ? "Back " : "Forward ") + "\(seconds) seconds")
+    }
+}
+
+private struct Groove: View {
+    let title: String
+    let range: ClosedRange<Double>
+    let position: Double
+    @Binding var preview: Double?
+    var marks: [Double] = []
+    let seek: (Double) -> Void
+    @State private var dragRange: ClosedRange<Double>?
+    private var whole: Bool { !marks.isEmpty }
+
+    var body: some View {
+        let bounds = dragRange ?? range
+        let length = bounds.upperBound - bounds.lowerBound
+        let fraction = max(0, min(1, (position - bounds.lowerBound) / length))
+        GeometryReader { geo in
+            let width = max(1, geo.size.width - 18)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.pencil.opacity(0.3)).overlay {
+                    Capsule().stroke(Color.pencil.opacity(0.52), lineWidth: 0.7)
+                }
+                Capsule().fill(whole ? Color.pencil : Color.oxblood).frame(width: width * fraction)
+                    .overlay {
+                        if !whole {
+                            Image(art: "pw_ribbon_oxblood").resizable(resizingMode: .tile).clipShape(Capsule())
+                        }
+                    }
+                if whole {
+                    Canvas { context, size in
+                        var last = -10.0
+                        for mark in marks {
+                            let x = width * mark / length
+                            if x - last >= 3 {
+                                context.fill(
+                                    Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(.ink))
+                                last = x
+                            }
+                        }
+                    }
+                }
+                Circle().fill(whole ? Color.gilt : Color.oxblood)
+                    .overlay { Circle().stroke(Color.pencil, lineWidth: 1) }
+                    .frame(width: whole ? 13 : 18, height: whole ? 13 : 18)
+                    .shadow(radius: 1, y: 1).offset(x: (width * fraction) - (whole ? 6.5 : 9))
+            }
+            .frame(width: width, height: whole ? 5 : 10).padding(.horizontal, 9)
+            .frame(height: geo.size.height).contentShape(Rectangle())
+            .gesture(
+                SpatialTapGesture().onEnded { tap in
+                    seek(bounds.lowerBound + length * min(1, max(0, (tap.location.x - 9) / width)))
+                }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8).onChanged { event in
+                    if dragRange == nil {
+                        guard abs(event.translation.width) > abs(event.translation.height) else { return }
+                        dragRange = range
+                    }
+                    preview = bounds.lowerBound + length * min(1, max(0, (event.location.x - 9) / width))
+                }.onEnded { _ in
+                    if dragRange != nil, let preview { seek(preview) }
+                    self.preview = nil
+                    dragRange = nil
+                })
+        }
+        .frame(height: whole ? 46 : 54)
+        .accessibilityElement().accessibilityLabel(title)
+        .accessibilityValue("\(clockTime(position-bounds.lowerBound)) of \(clockTime(length))")
+        .accessibilityAdjustableAction { direction in
+            seek(min(bounds.upperBound, max(bounds.lowerBound, position + (direction == .increment ? 10 : -10))))
+        }
+    }
+}
+
+private struct PlayerOptions: View {
+    @Environment(Reader.self) var reader
+    @Environment(\.dismiss) var dismiss
+    let which: PlayerSheet
+    let edition: Edition
+
+    var body: some View {
+        let player: Playback = reader.player
+        let map = edition.timeline
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    Text(which == .segments ? map.division : which.rawValue)
+                        .font(.book(23, "Bold")).padding(.vertical).accessibilityAddTraits(.isHeader)
+                    switch which {
+                    case .segments:
+                        ForEach(map.segments) { segment in
+                            Button {
+                                player.seek(segment.start); dismiss()
+                            } label: {
+                                SegmentLine(segment: segment, selected: player.segment == segment)
+                            }.buttonStyle(.plain)
+                            Divider()
+                        }
+                    case .speed:
+                        ForEach([0.75, 1.0, 1.25, 1.5, 1.75, 2], id: \.self) { n in
+                            option(n.formatted() + "×", selected: reader.shelf.speed == n) { player.speed(n) }
+                        }
+                    case .sleep:
+                        let selected = player.timer ?? (reader.shelf.sleep.enabled ? reader.shelf.sleep.length : nil)
+                        option("Off", selected: selected == nil) { player.choose(nil) }
+                        ForEach(reader.shelf.sleep.presets + [0], id: \.self) { n in
+                            option(n == 0 ? player.endLabel : "\(n) min", selected: selected == n) { player.choose(n) }
+                        }
+                        if player.timer != nil { Text("\(player.sleepLabel) remaining").padding(.vertical) }
+                    }
+                }.padding(22)
+            }.onAppear {
+                if which == .segments { proxy.scrollTo(player.segment?.id, anchor: .center) }
+            }
+        }.background { Paper().ignoresSafeArea() }
+    }
+    private func option(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 0) {
+            Button {
+                action(); dismiss()
+            } label: {
+                HStack {
+                    Text(title).font(.book(18))
+                    Spacer()
+                    if selected { Mark("check") }
+                }.frame(minHeight: 50).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+            Divider()
+        }
+    }
+}
