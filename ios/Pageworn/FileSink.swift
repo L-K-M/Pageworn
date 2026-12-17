@@ -16,6 +16,7 @@ final class FileSink {
     private var journal: URL { target.appendingPathExtension("json") }
     private var receipt: Receipt
     private var offset: Int64 = 0
+    private var requestStart: Int64 = 0
     private var expected: Int64 = 0
     private var file: FileHandle?
     private var reported = Date.distantPast
@@ -64,6 +65,12 @@ final class FileSink {
     }
 
     func begin(_ http: HTTPURLResponse) throws {
+        if http.statusCode == 416 {
+            // Refetch the manifest and start from zero even if its revision hasn't changed.
+            receipt.validator = nil
+            try save()
+            throw Problem.mismatch
+        }
         let coding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased() ?? "identity"
         guard coding == "identity", !(http.mimeType ?? "").hasPrefix("multipart/") else { throw Problem.mismatch }
         guard http.statusCode != 204, http.expectedContentLength != 0, http.mimeType != "text/html" else {
@@ -90,12 +97,23 @@ final class FileSink {
             try Data().write(to: target, options: .atomic)
             try save()
         }
+        requestStart = offset
         file = try FileHandle(forWritingTo: target)
         guard try file?.seekToEnd() == UInt64(offset) else { throw Problem.mismatch }
     }
 
+    // Only roll back invalid responses. Network interruptions leave a resumable prefix.
+    private func rejectBody() throws -> Never {
+        try file?.truncate(atOffset: UInt64(requestStart))
+        try file?.close()
+        file = nil
+        offset = requestStart
+        throw Problem.mismatch
+    }
+
     func write(_ data: Data) throws {
-        guard let file, data.count <= expected - offset else { throw Problem.mismatch }
+        guard let file else { throw Problem.mismatch }
+        guard data.count <= expected - offset else { try rejectBody() }
         try file.write(contentsOf: data)
         offset += Int64(data.count)
         if Date().timeIntervalSince(reported) > 0.2 {
@@ -105,6 +123,7 @@ final class FileSink {
     }
 
     func finish() throws {
+        if requestStart > 0, offset != expected { try rejectBody() }
         try file?.synchronize()
         try file?.close()
         guard offset == expected, target.byteCount == expected else { throw Problem.offline }

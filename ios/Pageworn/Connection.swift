@@ -187,7 +187,10 @@ final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             case 429: throw Problem.message("Too many sign-in attempts. Try again in a few minutes.")
             case 500...599: throw Problem.offline
             case 200...299: try sink?.begin(http)
-            case 416, 404: throw Problem.mismatch
+            case 416:
+                try sink?.begin(http)
+                throw Problem.mismatch
+            case 404: throw Problem.mismatch
             default: throw Problem.message("The server refused this request (HTTP \(http.statusCode)).")
             }
             completionHandler(.allow)
