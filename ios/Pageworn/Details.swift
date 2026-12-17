@@ -122,13 +122,17 @@ struct Detail: View {
                         .accessibilityAddTraits(.isHeader)
                     ForEach(map.segments) { segment in
                         Divider()
-                        Button {
-                            reader.player.play(book.id, at: segment.start)
-                            reader.showPlayer = true
-                        } label: {
+                        if canSeek {
+                            Button {
+                                reader.player.play(book.id, at: segment.start)
+                                reader.showPlayer = true
+                            } label: {
+                                SegmentLine(segment: segment)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
                             SegmentLine(segment: segment)
                         }
-                        .buttonStyle(.plain).disabled(!canSeek)
                     }
                 }
             }.padding(20)
@@ -185,7 +189,7 @@ struct Detail: View {
             NavigationLink("Sign in") { Connect(existing: reader.shelf.addresses.first) }
         } else {
             Button(edition == nil ? "Download" : "Repair download") { reader.download(book) }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.borderedProminent).foregroundStyle(Color.paper).controlSize(.large)
         }
         if edition != nil { Button("Remove download", role: .destructive) { remove = true } }
     }

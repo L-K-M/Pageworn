@@ -18,6 +18,11 @@ struct Connect: View {
     @FocusState private var focus: Field?
     private enum Field { case address, user, password }
 
+    private var incomplete: Bool {
+        address.trimmed.isEmpty || (address.trimmed.lowercased().hasPrefix("http://") && !allowHTTP)
+            || (verified != nil && (name.trimmed.isEmpty || password.isEmpty))
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -69,9 +74,8 @@ struct Connect: View {
                         }.frame(maxWidth: .infinity, minHeight: 38)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(
-                        address.trimmed.isEmpty || (address.trimmed.lowercased().hasPrefix("http://") && !allowHTTP)
-                            || (verified != nil && (name.trimmed.isEmpty || password.isEmpty)))
+                    .foregroundStyle(incomplete || busy ? Color.ink : Color.paper)
+                    .disabled(incomplete)
                 }
             }.padding(22).disabled(busy).textInputAutocapitalization(.never).autocorrectionDisabled()
         }
@@ -123,7 +127,7 @@ struct Connect: View {
     }
 
     private func submit(trust: String? = nil) {
-        guard !busy else { return }
+        guard !busy, !incomplete else { return }
         busy = true
         fingerprint = nil
         error = nil
