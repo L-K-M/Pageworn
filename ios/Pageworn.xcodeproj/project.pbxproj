@@ -459,15 +459,15 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					1D7181E366E4B0D05BCDC9D9 = {
-						DevelopmentTeam = 293A48LC7B;
+						DevelopmentTeam = RY935S6RFA;
 						ProvisioningStyle = Automatic;
 					};
 					8335BE6A46E702CCB262CCE8 = {
-						DevelopmentTeam = 293A48LC7B;
+						DevelopmentTeam = RY935S6RFA;
 						ProvisioningStyle = Automatic;
 					};
 					E4946BDEF15EF0A17A821AF6 = {
-						DevelopmentTeam = 293A48LC7B;
+						DevelopmentTeam = RY935S6RFA;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -695,7 +695,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 293A48LC7B;
+				DEVELOPMENT_TEAM = RY935S6RFA;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -774,7 +774,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 293A48LC7B;
+				DEVELOPMENT_TEAM = RY935S6RFA;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;

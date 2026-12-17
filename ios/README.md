@@ -4,7 +4,7 @@ Pageworn runs on iOS 18 and later. Open `Pageworn.xcodeproj` and use the Pagewor
 
 ## Installation
 
-The app and WidgetKit extension use automatic development signing and the shared container `group.ch.lkmc.pageworn`. On the development Mac, identify the paired phone with `xcrun devicectl list devices`, then run `DEVICE=<udid> ios/install.sh` from the repository root. The script prints its build directory and stops on any build, signature, installation or launch failure. Set `DERIVED_DATA` to an absolute path to reuse a build directory. No store upload is involved.
+The app and WidgetKit extension use automatic development signing with Goodvantage (`RY935S6RFA`) and the shared container `group.ch.lkmc.pageworn.goodvantage`. On the development Mac, identify the paired phone with `xcrun devicectl list devices`, then run `DEVICE=<udid> ios/install.sh` from the repository root. The script bypasses the Mac’s signing override only for this build and verifies both team identifiers before installing. It prints its build directory and stops on any build, signature, installation or launch failure. Set `DERIVED_DATA` to an absolute path to reuse a build directory. No store upload is involved.
 
 CarPlay browsing requires an Apple-authorized CarPlay audio provisioning profile. The scene delegate is in `CarLibrary.swift`. Only enable the CarPlay audio entitlement in the app target when the team has approval. System Now Playing controls work independently of that entitlement.
 
@@ -26,7 +26,7 @@ To include the loopback integration tests, start the [disposable server](../serv
 
 ### Port checks on 17 December 2026
 
-- Xcode 27.3 (27C47), iPhoneOS SDK 27.3. The unsigned device build for testing compiled the app, widgets and test bundle. The paired iPhone 16 reported iOS 26.5. Development provisioning was blocked by the team's App ID quota.
+- Xcode 27.3 (27C47), iPhoneOS SDK 27.3. The unsigned device build for testing compiled the app, widgets and test bundle. A signed Debug build of Pageworn 1.0 (1) passed signature and team checks for the app and widgets. `devicectl` installed the build over Wi-Fi, verified `ch.lkmc.pageworn` and launched it on the paired iPhone 16 running iOS 26.5.
 - The 40 macOS tests covered parts of A01, A03, A05, A09, A10, A13, A14 and A26 using Audiobookshelf 2.38.0 and generated audio. These checks do not establish acceptance on the phone.
 - A temporary Catalyst harness checked the sign-in, downloaded and player layouts, a muted transition between local files at 90 seconds, a saved checkpoint, an exact chapter stop at 140 seconds and saved progress after removal.
 - Owner checks remain pending for the deployment, phone and car, including lock-screen playback, audio interruptions, VoiceOver, widgets, background transfers, the sleep fade and boundary timing on hardware.

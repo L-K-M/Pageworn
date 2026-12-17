@@ -21,7 +21,7 @@ struct WidgetState: Codable {
     let forward: Int
 
     static var file: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.ch.lkmc.pageworn")?
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.ch.lkmc.pageworn.goodvantage")?
             .appendingPathComponent("widgets.json")
     }
     static func load() -> WidgetState {
