@@ -28,6 +28,7 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var controller: PlaybackController? = null
     private var callback: BookSessionCallback? = null
+    private var shake: ShakeRestart? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -90,6 +91,18 @@ class PlaybackService : MediaLibraryService() {
                 LegacyMediaNotificationProvider(getSystemService(NotificationManager::class.java), scope, notifications)
             } else notifications,
         )
+        // A book a sleep timer stopped plays again when the phone is shaken, through the same
+        // path as the notification's Play, so the timer rules are the ones a listener expects.
+        val shake = ShakeRestart(
+            motion = AccelerometerSource(this),
+            armed = {
+                val state = container.playbackHub.state.value
+                state.timerStopped && state.key != null && !state.playWhenReady && !state.ended && !state.failed
+            },
+            restart = { session?.player?.play() },
+        )
+        this.shake = shake
+        scope.launch { container.playbackHub.state.collect { shake.update() } }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -102,6 +115,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        shake?.release()
+        shake = null
         controller?.release()
         callback?.release()
         session?.run {

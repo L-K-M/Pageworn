@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UserNotifications
 
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -58,6 +59,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                     reader.player.flush()
                 }
             }
+            // A book a sleep timer stopped plays again when the phone is shaken.
+            .background { ShakeHost(armed: reader.player.awaitsShake) { reader.player.shake() } }
         }
     }
 }
@@ -270,5 +273,59 @@ extension Reader {
         let map = edition.timeline
         return map.segments[map.index(at: place.position)].title + " · " + clockTime(map.duration - place.position)
             + " left"
+    }
+}
+
+/// Reports the system's shake gesture. UIKit delivers it to the first responder, so this takes
+/// that role only while [armed]: a shake while the app is in the background, or the phone locked,
+/// is not heard at all.
+struct ShakeHost: UIViewControllerRepresentable {
+    let armed: Bool
+    let onShake: () -> Void
+
+    func makeUIViewController(context: Context) -> ShakeController {
+        ShakeController(armed: armed, onShake: onShake)
+    }
+
+    func updateUIViewController(_ controller: ShakeController, context: Context) {
+        controller.onShake = onShake
+        controller.setArmed(armed)
+    }
+}
+
+final class ShakeController: UIViewController {
+    var onShake: () -> Void
+    private var armed: Bool
+
+    init(armed: Bool, onShake: @escaping () -> Void) {
+        self.armed = armed
+        self.onShake = onShake
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("ShakeController is made in code only")
+    }
+
+    override var canBecomeFirstResponder: Bool { armed }
+
+    func setArmed(_ armed: Bool) {
+        guard armed != self.armed else { return }
+        self.armed = armed
+        if armed {
+            becomeFirstResponder()
+        } else if isFirstResponder {
+            resignFirstResponder()
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if armed { becomeFirstResponder() }
+    }
+
+    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        guard armed, motion == .motionShake else { return }
+        onShake()
     }
 }

@@ -42,6 +42,8 @@ data class LivePlayback(
     val sleep: SleepState = SleepState.Off,
     /** Wall time in milliseconds until the running timer stops playback, at the current speed. */
     val sleepRemainingMs: Long? = null,
+    /** A sleep timer stopped playback and nothing has happened since: a shake restarts the book. */
+    val timerStopped: Boolean = false,
     /** Set after a playback failure: the place is saved and the transport is disabled until repair. */
     val failed: Boolean = false,
     val ended: Boolean = false,

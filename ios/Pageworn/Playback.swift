@@ -22,6 +22,8 @@ import UIKit
     private var uptime: Double { ProcessInfo.processInfo.systemUptime }
     private(set) var position = 0.0
     private(set) var playing = false
+    /// A sleep timer stopped playback and nothing has happened since: a shake plays the book again.
+    private(set) var slept = false
     private(set) var timer: Int?
     private(set) var remaining = 0.0
     var notice: String?
@@ -112,6 +114,7 @@ import UIKit
 
     func play(_ id: String, at requested: Double? = nil) {
         guard let book = reader.shelf.editions[id] else { return }
+        slept = false
         if reader.shelf.active != id {
             close()
             reader.shelf.active = id
@@ -172,6 +175,7 @@ import UIKit
         audio.pause()
         playing = false
         interrupted = false
+        slept = false
         arm(nil)
         commit(kind)
         metadata()
@@ -195,6 +199,7 @@ import UIKit
 
     func seek(_ seconds: Double) {
         guard let book = current, !book.damaged, choice == nil, seconds.isFinite else { return }
+        slept = false
         let end = book.timeline.duration
         position = min(max(seconds, 0), end)
         if timer == 0 { boundary = segment?.end }
@@ -286,6 +291,7 @@ import UIKit
 
     func choose(_ length: Int?) {
         checkWindow()
+        slept = false
         reader.shelf.sleep.enabled = length != nil
         if let length { reader.shelf.sleep.length = length }
         reader.shelf.carry = nil
@@ -347,7 +353,20 @@ import UIKit
         reader.shelf.stopUptime = uptime
         position = boundary ?? max(0, position - 10)
         pause(kind: timer == 0 ? .exact : .timed)
+        slept = true
         move(to: position)
+    }
+
+    /// The book waits for a shake: a timer stopped it, and it did not stop at the end of the book.
+    var awaitsShake: Bool {
+        guard slept, !playing, let book = current else { return false }
+        return reader.shelf.places[book.id]?.finished != true
+    }
+
+    /// The phone was shaken while a book waits for it: start it again, as the Play key would.
+    func shake() {
+        guard awaitsShake, let book = current else { return }
+        play(book.id)
     }
 
     func checkWindow() {

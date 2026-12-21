@@ -81,7 +81,19 @@ class PlaybackController(
     /** The pause and seek of a timed stop are one change to the published position. */
     private var applyingSleepRewind = false
 
+    /**
+     * A timed stop's own rewind seek is still to be reported. Media3 may deliver its discontinuity
+     * after [applyingSleepRewind] has ended, and that seek is not the listener's.
+     */
+    private var rewinding = false
+
     var sleep: SleepState = SleepState.Off
+        private set
+    /**
+     * A sleep timer stopped playback and nothing has happened since: a shake restarts the book.
+     * Any start, seek, book switch, sleep choice or failure takes it away.
+     */
+    var timerStopped = false
         private set
     private var sleepMessage: PlayerMessage? = null
     private var clippedAtMs: Long? = null
@@ -152,6 +164,7 @@ class PlaybackController(
             val current = loaded
             if (current != null && current.key != key) {
                 // Book switch: checkpoint the old book now, release its timer and reader.
+                timerStopped = false
                 saveSettledPause()
                 checkpointIfPlaying()
                 timerPausePending = false
@@ -193,6 +206,8 @@ class PlaybackController(
     fun beforePlay() {
         // A fade that stopped the last play left the volume low.
         restoreVolume()
+        timerStopped = false
+        rewinding = false
         // ExoPlayer can coalesce the timer pause into this start without reporting a pause.
         timerPausePending = false
         val book = loaded
@@ -274,6 +289,9 @@ class PlaybackController(
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+            val own = applyingSleepRewind || rewinding
+            rewinding = false
+            if (!own) timerStopped = false
             // Invalidate samples from before the seek; commit the resolved position once ready there.
             // From here the player's position is the seek's, also if that seek fails: no pause settles there.
             pauseSaved = null
@@ -305,6 +323,7 @@ class PlaybackController(
         if (exo.mediaItemCount == 0) {
             // The book was stopped and cleared (before removal): release its reader and timer.
             clearSleep()
+            timerStopped = false
             clippedAtMs = null
             editions.release(book.plan.generationId)
             loaded = null
@@ -339,6 +358,7 @@ class PlaybackController(
         val requested = exo.playWhenReady
         val seekFailed = pendingSeek
         pendingSeek = false
+        timerStopped = false
         // A failure stops audible playback as an ordinary stop. The timer-boundary branch below
         // is the exception and commits its own exact place.
         timerPausePending = false
@@ -382,6 +402,7 @@ class PlaybackController(
             onSleepBoundary(clippedEnd)
             return
         }
+        timerStopped = false
         save(book.durationMs, StopKind.EXACT, finished = true, listened = true)
         clearSleep()
         exo.playWhenReady = false
@@ -481,6 +502,7 @@ class PlaybackController(
     fun setSleep(length: SleepLength?) {
         // Set first: the store's collector may run inline and would otherwise arm a second time.
         modeOn = length != null
+        timerStopped = false
         sleepSettings.choose(length)
         if (length == null) {
             sleepSettings.forgetStop()
@@ -608,9 +630,11 @@ class PlaybackController(
         stopFade()
         sleepSettings.recordStop(SleepLength.EndOfSegment)
         timerPausePending = exo.isPlaying
-        if (exo.playWhenReady) {
+        val stopping = exo.playWhenReady
+        if (stopping) {
             exo.pause()
         }
+        timerStopped = stopping
         setAudioEnd(null, boundaryMs)
         // Commit the exact boundary even when no pause callback follows, for example when
         // playback was already suppressed.
@@ -624,11 +648,14 @@ class PlaybackController(
         sleep = SleepState.Off
         stopFade()
         sleepSettings.recordStop(timed.length)
+        // Only a timer that stopped playback the listener asked for leaves a book waiting for a shake.
+        val stopping = exo.isPlaying || exo.playWhenReady
         if (exo.isPlaying) {
             // Save before seeking so the replay point survives a release while the seek buffers.
             val replayMs = (exo.currentPosition - SLEEP_REPLAY_MS).coerceAtLeast(0L)
             timerPausePending = true
             applyingSleepRewind = true
+            rewinding = true
             try {
                 exo.pause()
                 if (loaded?.let(::playerHolds) == true) {
@@ -649,6 +676,7 @@ class PlaybackController(
             // place and its stop kind stay as they were.
             exo.pause()
         }
+        timerStopped = stopping
         publish()
     }
 
@@ -746,6 +774,7 @@ class PlaybackController(
                 speed = exo.playbackParameters.speed,
                 sleep = sleep,
                 sleepRemainingMs = remaining,
+                timerStopped = timerStopped,
                 failed = failed,
                 ended = exo.playbackState == Player.STATE_ENDED || book?.saved?.finished == true,
             ),

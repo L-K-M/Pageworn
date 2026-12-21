@@ -27,6 +27,8 @@ All notable changes to this project are documented here. The format follows
 - Undo for a position change: after a drag on either timeline moves the
   place by a second or more, Undo offers the place it left for ten
   seconds.
+- Shake the phone to play again after a sleep timer stops the book. The
+  accelerometer is watched only while the book waits for it.
 
 ### Changed
 

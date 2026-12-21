@@ -592,6 +592,26 @@ class SleepPlaybackTest {
     }
 
     @Test
+    fun a12cATimedStopLeavesTheBookWaitingForAShakeUntilTheNextAction() {
+        val book = TestApp.publishBoundaryBook()
+        onMain {
+            val c = load(book, 10_000)
+            c.setSleep(PagewornCommands.SLEEP_TIMED, 15)
+            c.play()
+            liveWhen { it.isPlaying }
+            clock.advance(15 * 60_000L)
+            awaitSleepStop("timed stop")
+            // The rewind seek's own discontinuity may arrive late: it must not pass for a listener's.
+            delay(PlaybackController.TICK_MS * 4)
+            assertThat(container.playbackHub.state.value.timerStopped).isTrue()
+
+            c.seekTo(20_000)
+            liveWhen { !it.playWhenReady && it.positionMs in 19_900..20_100 }
+            assertThat(container.playbackHub.state.value.timerStopped).isFalse()
+        }
+    }
+
+    @Test
     fun a13hTheWindowBeginningStartsTheTimerOfABookThatIsPlaying() {
         val book = TestApp.publishBoundaryBook()
         val local = java.time.Instant.ofEpochMilli(clock.wall).atZone(java.time.ZoneId.systemDefault())
