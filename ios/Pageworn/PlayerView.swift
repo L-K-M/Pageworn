@@ -38,6 +38,8 @@ struct PlayerView: View {
     @Environment(\.colorSchemeContrast) var contrast
     @State private var sheet: PlayerSheet?
     @State private var preview: Double?
+    /// The place a drag on either scale left, offered back for a few seconds after it lands.
+    @State private var undo: Double?
     private var player: Playback { reader.player }
     private var time: Double { preview ?? player.position }
     private var speed: String { reader.shelf.speed.formatted() + "×" }
@@ -114,17 +116,43 @@ struct PlayerView: View {
             Text(segment.title).font(.book(17, "MediumItalic")).multilineTextAlignment(.center)
             Groove(
                 title: segment.title, range: segment.start...segment.end, position: time, preview: $preview,
-                seek: player.seek)
+                began: { undo = nil }, moved: offer, seek: player.seek)
             HStack {
                 Text(clockTime(time - segment.start))
                 Spacer()
                 Text("−" + clockTime(ceil(segment.end - time)))
             }
+            // The offer stands between the two bars, where neither bar's own line is covered. It
+            // rises above the book bar's touch height while it shows, so a tap on it is its own.
+            .overlay {
+                if let undo {
+                    Button {
+                        player.seek(undo)
+                        self.undo = nil
+                    } label: {
+                        Text("Undo").font(.book(15, "SemiBold")).foregroundStyle(Color.oxblood)
+                            .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Undo position change")
+                }
+            }
+            .zIndex(undo == nil ? 0 : 1)
             Groove(
                 title: "Book", range: 0...map.duration, position: time, preview: $preview,
-                marks: map.segments.map(\.start), seek: player.seek)
+                marks: map.segments.map(\.start), began: { undo = nil }, moved: offer, seek: player.seek)
             Text("Book · \(clockTime(time)) of \(clockTime(map.duration))").foregroundStyle(Color.pencil)
         }.font(.book(15)).monospacedDigit()
+            .task(id: undo) {
+                guard undo != nil else { return }
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { return }
+                undo = nil
+            }
+    }
+
+    /// A drag that moves the position by a second or more offers the place it left.
+    private func offer(_ from: Double, _ to: Double) {
+        undo = abs(to - from) >= 1 ? from : nil
     }
 
     private func deck(_ book: Edition, compact: Bool) -> some View {
@@ -196,8 +224,12 @@ private struct Groove: View {
     let position: Double
     @Binding var preview: Double?
     var marks: [Double] = []
+    /// Called when a finger lands on the bar, and again with where it began and where it landed.
+    let began: () -> Void
+    let moved: (Double, Double) -> Void
     let seek: (Double) -> Void
     @State private var dragRange: ClosedRange<Double>?
+    @State private var origin: Double?
     private var whole: Bool { !marks.isEmpty }
 
     var body: some View {
@@ -229,16 +261,25 @@ private struct Groove: View {
                         }
                     }
                 }
-                Circle().fill(whole ? Color.gilt : Color.oxblood)
-                    .overlay { Circle().stroke(Color.pencil, lineWidth: 1) }
-                    .frame(width: whole ? 13 : 18, height: whole ? 13 : 18)
-                    .shadow(radius: 1, y: 1).offset(x: (width * fraction) - (whole ? 6.5 : 9))
+                if whole {
+                    Circle().fill(Color.gilt)
+                        .overlay { Circle().stroke(Color.pencil, lineWidth: 1) }
+                        .frame(width: 13, height: 13).shadow(radius: 1, y: 1)
+                        .offset(x: (width * fraction) - 6.5)
+                } else {
+                    // A transparent dragger: the line through the position is all that shows, so
+                    // a finger on it hides neither the bar nor the place it marks.
+                    Capsule().fill(Color.ink).frame(width: 3, height: 32)
+                        .offset(x: (width * fraction) - 1.5)
+                }
             }
             .frame(width: width, height: whole ? 5 : 10).padding(.horizontal, 9)
             .frame(height: geo.size.height).contentShape(Rectangle())
             .gesture(
                 SpatialTapGesture().onEnded { tap in
-                    seek(bounds.lowerBound + length * min(1, max(0, (tap.location.x - 9) / width)))
+                    let to = bounds.lowerBound + length * min(1, max(0, (tap.location.x - 9) / width))
+                    seek(to)
+                    moved(position, to)
                 }
             )
             .simultaneousGesture(
@@ -246,12 +287,18 @@ private struct Groove: View {
                     if dragRange == nil {
                         guard abs(event.translation.width) > abs(event.translation.height) else { return }
                         dragRange = range
+                        origin = position
+                        began()
                     }
                     preview = bounds.lowerBound + length * min(1, max(0, (event.location.x - 9) / width))
                 }.onEnded { _ in
-                    if dragRange != nil, let preview { seek(preview) }
+                    if dragRange != nil, let preview {
+                        seek(preview)
+                        if let origin { moved(origin, preview) }
+                    }
                     self.preview = nil
                     dragRange = nil
+                    origin = nil
                 })
         }
         .frame(height: whole ? 46 : 54)

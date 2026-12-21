@@ -24,9 +24,15 @@ All notable changes to this project are documented here. The format follows
 - Project tooling: reproducible Gradle build and release scripts, CI and
   tag-triggered signed-release workflows, Dependabot, the GLM/StepFun review
   workflow, and agent instructions.
+- Undo for a position change: after a drag on either timeline moves the
+  place by a second or more, Undo offers the place it left for ten
+  seconds.
 
 ### Changed
 
+- The chapter timeline's dragger is a transparent line through the
+  position instead of a bead, so a finger on it hides neither the bar
+  nor the place it marks.
 - Sleep fades out over 7.5 seconds. A timed stop moves the play position
   back ten seconds so you can hear the last words again.
 - The upper timeline in the player has a taller touch target.
