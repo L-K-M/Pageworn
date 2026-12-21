@@ -101,6 +101,9 @@ object Copy {
     const val USE_PREVIOUS_POSITION = "Use previous position"
     const val START_OVER = "Start over"
     const val REPLAY = "Replay"
+    /** The action a finished drag on either scale offers; TalkBack hears the fuller second name. */
+    const val UNDO = "Undo"
+    const val UNDO_POSITION = "Undo position change"
 
     fun lastRefresh(atText: String) = "Last refreshed $atText."
 }
