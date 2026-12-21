@@ -333,6 +333,69 @@ class SleepTimerTest {
     }
 
     @Test
+    fun aTimedStopLeavesTheBookWaitingForAShake() {
+        sleep.choose(SleepLength.Minutes(1))
+        start()
+        elapse(MINUTE + 100)
+
+        assertThat(hub.state.value.timerStopped).isTrue()
+        // The rewind of the stop is not a listener's seek and keeps the wait.
+        assertThat(player.positionMs).isEqualTo(POSITION_MS - 10_000)
+    }
+
+    @Test
+    fun anEndOfSegmentStopLeavesTheBookWaitingForAShake() {
+        start()
+        controller.setSleep(SleepLength.EndOfSegment)
+        player.deliverMessages()
+
+        assertThat(hub.state.value.timerStopped).isTrue()
+    }
+
+    @Test
+    fun anOrdinaryPauseLeavesNothingWaitingForAShake() {
+        start()
+
+        player.pause()
+
+        assertThat(hub.state.value.timerStopped).isFalse()
+    }
+
+    @Test
+    fun anyStartTakesTheWaitForAShakeAway() {
+        sleep.choose(SleepLength.Minutes(1))
+        start()
+        elapse(MINUTE + 100)
+        assertThat(hub.state.value.timerStopped).isTrue()
+
+        start()
+
+        assertThat(hub.state.value.timerStopped).isFalse()
+    }
+
+    @Test
+    fun aSeekTakesTheWaitForAShakeAway() {
+        sleep.choose(SleepLength.Minutes(1))
+        start()
+        elapse(MINUTE + 100)
+
+        player.exo.seekTo(40_000)
+
+        assertThat(hub.state.value.timerStopped).isFalse()
+    }
+
+    @Test
+    fun choosingSleepTakesTheWaitForAShakeAway() {
+        sleep.choose(SleepLength.Minutes(1))
+        start()
+        elapse(MINUTE + 100)
+
+        controller.setSleep(null)
+
+        assertThat(hub.state.value.timerStopped).isFalse()
+    }
+
+    @Test
     fun theWindowBeginningWhileABookPlaysStartsItsTimer() {
         val local = Instant.ofEpochMilli(clock.wall).atZone(zone)
         val startMinute = (local.hour * 60 + local.minute + 2) % SleepWindow.MINUTES_PER_DAY
