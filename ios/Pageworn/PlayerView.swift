@@ -137,6 +137,7 @@ struct PlayerView: View {
                 }
             }
             .zIndex(undo == nil ? 0 : 1)
+            .padding(.top, 8) // Keep the Undo target below the glass.
             Groove(
                 title: "Book", range: 0...map.duration, position: time, preview: $preview,
                 marks: map.segments.map(\.start), began: { undo = nil }, moved: offer, seek: player.seek)
@@ -231,24 +232,21 @@ private struct Groove: View {
     @State private var dragRange: ClosedRange<Double>?
     @State private var origin: Double?
     private var whole: Bool { !marks.isEmpty }
+    private let trackInset: CGFloat = 9
+    private var inset: CGFloat { whole ? trackInset : ChapterThumb.diameter / 2 }
 
     var body: some View {
         let bounds = dragRange ?? range
         let length = bounds.upperBound - bounds.lowerBound
         let fraction = max(0, min(1, (position - bounds.lowerBound) / length))
         GeometryReader { geo in
-            let width = max(1, geo.size.width - 18)
+            let width = max(1, geo.size.width - 2 * inset)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.pencil.opacity(0.3)).overlay {
                     Capsule().stroke(Color.pencil.opacity(0.52), lineWidth: 0.7)
                 }
-                Capsule().fill(whole ? Color.pencil : Color.oxblood).frame(width: width * fraction)
-                    .overlay {
-                        if !whole {
-                            Image(art: "pw_ribbon_oxblood").resizable(resizingMode: .tile).clipShape(Capsule())
-                        }
-                    }
                 if whole {
+                    Capsule().fill(Color.pencil).frame(width: width * fraction)
                     Canvas { context, size in
                         var last = -10.0
                         for mark in marks {
@@ -260,24 +258,29 @@ private struct Groove: View {
                             }
                         }
                     }
-                }
-                if whole {
                     Circle().fill(Color.gilt)
                         .overlay { Circle().stroke(Color.pencil, lineWidth: 1) }
                         .frame(width: 13, height: 13).shadow(radius: 1, y: 1)
                         .offset(x: (width * fraction) - 6.5)
                 } else {
-                    // A transparent dragger: the line through the position is all that shows, so
-                    // a finger on it hides neither the bar nor the place it marks.
-                    Capsule().fill(Color.ink).frame(width: 3, height: 32)
-                        .offset(x: (width * fraction) - 1.5)
+                    Capsule().fill(Color.oxblood)
+                        .overlay {
+                            Image(art: "pw_ribbon_oxblood").resizable(resizingMode: .tile).clipShape(Capsule())
+                        }
+                        .mask(alignment: .leading) { Rectangle().frame(width: width * fraction) }
                 }
             }
-            .frame(width: width, height: whole ? 5 : 10).padding(.horizontal, 9)
+            .frame(width: width, height: whole ? 5 : 10)
+            .overlay(alignment: .leading) {
+                if !whole {
+                    ChapterThumb().offset(x: width * fraction - inset)
+                }
+            }
+            .padding(.horizontal, inset)
             .frame(height: geo.size.height).contentShape(Rectangle())
             .gesture(
                 SpatialTapGesture().onEnded { tap in
-                    let to = bounds.lowerBound + length * min(1, max(0, (tap.location.x - 9) / width))
+                    let to = bounds.lowerBound + length * min(1, max(0, (tap.location.x - inset) / width))
                     seek(to)
                     moved(position, to)
                 }
@@ -290,7 +293,7 @@ private struct Groove: View {
                         origin = position
                         began()
                     }
-                    preview = bounds.lowerBound + length * min(1, max(0, (event.location.x - 9) / width))
+                    preview = bounds.lowerBound + length * min(1, max(0, (event.location.x - inset) / width))
                 }.onEnded { _ in
                     if dragRange != nil, let preview {
                         seek(preview)
@@ -301,12 +304,45 @@ private struct Groove: View {
                     origin = nil
                 })
         }
+        // Extend the touch area into the page margins while keeping the track endpoints fixed.
+        .padding(.horizontal, trackInset - inset)
         .frame(height: whole ? 46 : 54)
         .accessibilityElement().accessibilityLabel(title)
         .accessibilityValue("\(clockTime(position-bounds.lowerBound)) of \(clockTime(length))")
         .accessibilityAdjustableAction { direction in
             seek(min(bounds.upperBound, max(bounds.lowerBound, position + (direction == .increment ? 10 : -10))))
         }
+    }
+}
+
+private struct ChapterThumb: View {
+    static let diameter: CGFloat = 44
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        ZStack {
+            if contrast == .standard {
+                Circle().fill(
+                    LinearGradient(stops: [
+                        .init(color: .white.opacity(0.65), location: 0),
+                        .init(color: .white.opacity(0.06), location: 0.45),
+                        .init(color: .clear, location: 0.65),
+                        .init(color: .ink.opacity(0.14), location: 1),
+                    ], startPoint: .top, endPoint: .bottom))
+                Circle().inset(by: 2).stroke(
+                    LinearGradient(colors: [.white, .white.opacity(0.45), .ink.opacity(0.38)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 2.5)
+                Circle().inset(by: 4).trim(from: 0.56, to: 0.71)
+                    .stroke(.white, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            }
+            Circle().strokeBorder(Color.ink.opacity(contrast == .increased ? 1 : 0.72),
+                                  lineWidth: contrast == .increased ? 2 : 1)
+                .shadow(color: contrast == .increased ? .clear : Color.ink.opacity(0.6), radius: 2, y: 2)
+            Capsule().fill(Color.ink).frame(width: 2, height: 32)
+                .background { Capsule().fill(.white.opacity(0.85)).padding(-1) }
+        }
+        .frame(width: Self.diameter, height: Self.diameter)
     }
 }
 

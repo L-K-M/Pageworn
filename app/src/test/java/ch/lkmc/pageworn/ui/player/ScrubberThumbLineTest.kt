@@ -3,8 +3,8 @@ package ch.lkmc.pageworn.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
@@ -22,6 +22,7 @@ import ch.lkmc.pageworn.playback.EditionPlan
 import ch.lkmc.pageworn.playback.LivePlayback
 import ch.lkmc.pageworn.ui.model.PlayerUiState
 import ch.lkmc.pageworn.ui.state.PlayerStates
+import ch.lkmc.pageworn.ui.theme.LocalHighContrast
 import ch.lkmc.pageworn.ui.theme.PagewornTheme
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
@@ -33,10 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * The chapter's dragger is transparent: a line through the position, standing clear of the bar
- * above and below it, is all that shows where the position is.
- */
+/** The rim and the hairline are visible, with the ribbon and groove readable through the glass. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi")
 // The line and the bar only draw with the native graphics.
@@ -49,46 +47,71 @@ class ScrubberThumbLineTest {
     fun theLineStandsAboveAndBelowTheChapterBar() {
         val bar = show()
 
-        assertWithMessage("the line above the bar").that(bar.above(FILLED_AT)).isLessThan(bar.paper - INKED)
-        assertWithMessage("the line below the bar").that(bar.below(FILLED_AT)).isLessThan(bar.paper - INKED)
+        assertWithMessage("the line above the bar").that(bar.line(-1)).isLessThan(bar.paper - INKED)
+        assertWithMessage("the line below the bar").that(bar.line(1)).isLessThan(bar.paper - INKED)
     }
 
     @Test
-    fun nothingButTheLineShowsAroundIt() {
+    fun glassHasARimAndShowsTheTrackOnBothSidesOfTheLine() {
         val bar = show()
 
-        assertWithMessage("clear paper beside the line, above the bar").that(abs(bar.above(FILLED_AT, BESIDE) - bar.paper)).isLessThan(PLAIN)
-        assertWithMessage("clear paper beside the line, below the bar").that(abs(bar.below(FILLED_AT, BESIDE) - bar.paper)).isLessThan(PLAIN)
+        bar.assertRim()
+        bar.assertClearTrack()
+    }
+
+    @Test
+    fun highContrastKeepsTheRimAndClearCentre() {
+        val bar = show(highContrast = true)
+
+        bar.assertRim()
+        bar.assertClearTrack()
     }
 
     /** The chapter bar at 15 of chapter 2's 25 minutes, on flat paper so only the bar varies. */
-    private fun show(): Bar {
+    private fun show(highContrast: Boolean = false): Bar {
         compose.setContent {
             PagewornTheme {
                 Box(Modifier.background(PagewornTheme.colors.paper).padding(horizontal = 20.dp)) {
-                    PlayerScrubbers(player(), onSeekTo = {})
+                    CompositionLocalProvider(LocalHighContrast provides highContrast) {
+                        PlayerScrubbers(player(), onSeekTo = {})
+                    }
                 }
             }
         }
         val matcher = SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and hasContentDescription("Chapter position")
-        return Bar(compose.onNode(matcher).captureToImage().toPixelMap())
+        return Bar(compose.onNode(matcher).captureToImage().toPixelMap(), compose.density.density)
     }
 
     /** The bar inside a capture of its slider: its two ends on the centre line and its paper. */
-    private class Bar(val pixels: PixelMap) {
+    private class Bar(val pixels: PixelMap, val density: Float) {
         val y = pixels.height / 2
         val paper = pixels[0, y].luminance()
         private val inked = (0 until pixels.width).filter { abs(pixels[it, y].luminance() - paper) > PLAIN }
         private val start = inked.first()
         private val length = inked.last() - inked.first()
 
-        private fun x(fraction: Float, beside: Float = 0f) = start + (length * fraction).toInt() + beside.toInt()
+        private val centre = start + (length * FILLED_AT).toInt()
 
-        /** The paper above the bar, [CLEAR] of it, at [fraction] along the bar and [beside] pixels over. */
-        fun above(fraction: Float, beside: Float = 0f): Float = pixels[x(fraction, beside), y - CLEAR].luminance()
+        fun assertRim() {
+            // Sample each diagonal 20–23 dp from the playhead, clear of the track and line.
+            for (dx in listOf(-1, 1)) for (dy in listOf(-1, 1)) {
+                val rim = ((14 * density).toInt()..(16 * density).toInt()).minOf { step ->
+                    pixels[centre + dx * step, y + dy * step].luminance()
+                }
+                assertWithMessage("rim in quadrant $dx, $dy").that(rim).isLessThan(paper - INKED)
+            }
+        }
 
-        /** The paper below the bar, [CLEAR] of it, at [fraction] along the bar and [beside] pixels over. */
-        fun below(fraction: Float, beside: Float = 0f): Float = pixels[x(fraction, beside), y + CLEAR].luminance()
+        fun assertClearTrack() {
+            val beside = (8 * density).toInt()
+            val ribbon = pixels[centre - beside, y]
+            val groove = pixels[centre + beside, y].luminance()
+            assertWithMessage("oxblood ribbon inside the rim").that(ribbon.red - ribbon.blue).isGreaterThan(0.15f)
+            assertWithMessage("groove distinct from ribbon").that(groove).isGreaterThan(ribbon.luminance() + INKED)
+            assertWithMessage("groove distinct from paper").that(groove).isLessThan(paper - 0.1f)
+        }
+
+        fun line(direction: Int) = pixels[centre, y + direction * (8 * density).toInt()].luminance()
     }
 
     private fun player(): PlayerUiState {
@@ -104,10 +127,6 @@ class ScrubberThumbLineTest {
         const val MINUTE = 60_000L
         /** Where the position stands along chapter 2: 15 of its 25 minutes. */
         const val FILLED_AT = 0.6f
-        /** Pixels clear of the bar on either side of its centre line; the line is 32 dp tall. */
-        const val CLEAR = 24
-        /** Far enough along to clear the line, close enough to stay on the bar's own column. */
-        const val BESIDE = 20f
         const val PLAIN = 0.02f
         /** How much darker than the paper the ink of the line is. */
         const val INKED = 0.2f

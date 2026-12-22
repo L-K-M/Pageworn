@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Each scrubber's thumb keeps a 48 dp square bounds node around its small visible disc. */
+/** Each scrubber's thumb keeps a 48 dp square bounds node around its visible disc. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
 class ScrubberThumbTargetTest {
@@ -48,12 +48,39 @@ class ScrubberThumbTargetTest {
         show { seeks += it }
 
         val chapter = compose.onNodeWithContentDescription("Chapter position")
+        val start = chapterStart()
         chapter.performTouchInput { click(center.copy(y = center.y + 30.dp.toPx())) }
-        chapter.performTouchInput { click(center.copy(x = width * 0.75f, y = center.y - 30.dp.toPx())) }
+        chapter.performTouchInput {
+            click(center.copy(x = center.x + (center.x - start) / 2, y = center.y - 30.dp.toPx()))
+        }
 
         assertThat(seeks).hasSize(2)
         assertThat(seeks.first()).isWithin(100L).of(25 * MINUTE / 2)
-        assertThat(seeks.last()).isIn(18 * MINUTE..20 * MINUTE)
+        assertThat(seeks.last()).isWithin(100L).of(25 * MINUTE * 3 / 4)
+    }
+
+    @Test
+    fun aDragFromTheOuterRimCanReachTheEndOfTheChapter() {
+        val seeks = mutableListOf<Long>()
+        show { seeks += it }
+
+        val start = chapterStart()
+        compose.onNodeWithContentDescription("Chapter position").performTouchInput {
+            val rim = start - 19.dp.toPx()
+            down(center.copy(x = rim))
+            moveTo(center)
+            moveTo(center.copy(x = width - rim))
+            up()
+        }
+
+        assertThat(seeks).containsExactly(25 * MINUTE)
+    }
+
+    // The slider's semantics extend past its track. Measure zero from the thumb before seeking.
+    private fun chapterStart(): Float {
+        val slider = compose.onNodeWithContentDescription("Chapter position").fetchSemanticsNode().boundsInRoot
+        val thumb = compose.onNodeWithTag("chapterScrubberThumb", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        return thumb.center.x - slider.left
     }
 
     private fun show(onSeekTo: (Long) -> Unit = {}) {
