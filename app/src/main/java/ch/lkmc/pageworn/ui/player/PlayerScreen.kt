@@ -128,7 +128,7 @@ private val UTILITY_SHAPE = RoundedCornerShape(12.dp)
 private val UTILITY_ICON = 28.dp
 
 /** Below this height, less the navigation bar, the Play key takes its smaller size and the deck closes up. */
-private val SHORT_PAGE = 700.dp
+private val SHORT_PAGE = 720.dp
 private val NARROW_PAGE = 360.dp
 /** The widest the title, the scales and the keys are set, centred in a landscape or tablet window. */
 private val CONTENT_WIDTH = 560.dp
@@ -179,7 +179,7 @@ fun PlayerScreen(state: PlayerUiState, onCollapse: () -> Unit, onPlayPause: (Key
     // The deck runs on under the navigation bar, so only the sides of the page keep clear of it.
     BoxWithConstraints(Modifier.fillMaxSize().paperBackground().statusBarsPadding().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))) {
         val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-        val short = maxHeight - navigation < SHORT_PAGE
+        val short = maxHeight - navigation <= SHORT_PAGE
         val narrow = maxWidth < NARROW_PAGE
         val face = state.face
         val hasPlace = state.hasPlace
@@ -199,9 +199,9 @@ fun PlayerScreen(state: PlayerUiState, onCollapse: () -> Unit, onPlayPause: (Key
             cover = { side -> LampLitCover(face, hasPlace, side, maxWidth) },
             book = { TitleBlock(state, onRepair, onDismissPlayNotice, onUsePreviousPosition, onStartOver) },
             place = {
-                Column(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Ornament(Modifier.fillMaxWidth(ORNAMENT_SHARE))
-                    Text(state.segmentLine, Modifier.padding(top = 8.dp), color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.segmentLine, textAlign = TextAlign.Center, maxLines = SEGMENT_LINES, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.widthIn(max = CONTENT_WIDTH).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Ornament(Modifier.padding(horizontal = 20.dp).fillMaxWidth(ORNAMENT_SHARE))
+                    Text(state.segmentLine, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = PagewornTheme.colors.primaryInk, style = PagewornTheme.type.segmentLine, textAlign = TextAlign.Center, maxLines = SEGMENT_LINES, overflow = TextOverflow.Ellipsis)
                     PlayerScrubbers(state, onSeekTo)
                 }
             },

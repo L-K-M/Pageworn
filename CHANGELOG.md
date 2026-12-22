@@ -32,9 +32,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The chapter timeline's dragger is a transparent line through the
-  position instead of a bead, so a finger on it hides neither the bar
-  nor the place it marks.
+- The chapter timeline has a large, clear glass thumb. A fine vertical
+  line marks your exact position, and the ribbon shows through the glass.
 - Sleep fades out over 7.5 seconds. A timed stop moves the play position
   back ten seconds so you can hear the last words again.
 - The upper timeline in the player has a taller touch target.

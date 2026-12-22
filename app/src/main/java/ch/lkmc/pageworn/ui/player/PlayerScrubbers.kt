@@ -5,7 +5,6 @@ import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -15,12 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -33,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -47,8 +47,10 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -116,11 +118,11 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
     }
     val dropped: (Long, Long) -> Unit = { from, to -> if (abs(to - from) >= UNDO_MIN_CHANGE_MS) undo = UndoOffer(from) }
 
-    // The offer stands between the two bars, where neither bar's own line is covered.
+    // The offer's touch target belongs between the thumbs so it cannot steal a drag on the glass.
     val density = LocalDensity.current
     var bookTop by remember { mutableFloatStateOf(0f) }
-    val gapTop = with(density) { (ScrubberLook.SEGMENT.touchHeight + ScrubberLook.SEGMENT.trackHeight).toPx() / 2 }
-    val gapBottom = bookTop + with(density) { (ScrubberLook.BOOK.touchHeight - ScrubberLook.BOOK.trackHeight).toPx() / 2 }
+    val gapTop = with(density) { (ScrubberLook.SEGMENT.touchHeight + ScrubberLook.SEGMENT.thumbSize).toPx() / 2 }
+    val gapBottom = bookTop + with(density) { (ScrubberLook.BOOK.touchHeight - ScrubberLook.BOOK.thumbSize).toPx() / 2 }
     val undoTop = ((gapTop + gapBottom) / 2 - with(density) { UNDO_TARGET.toPx() } / 2).roundToInt()
 
     Box(modifier.fillMaxWidth()) {
@@ -133,8 +135,12 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
                 onDragStarted = { undo = null },
                 onDropped = dropped,
             )
-            // The bar's round ends sit half a thumb in, and the times under them.
-            Row(Modifier.fillMaxWidth().tuckUnderBar(ScrubberLook.SEGMENT).padding(horizontal = ScrubberLook.SEGMENT.thumbSize / 2), horizontalArrangement = Arrangement.SpaceBetween) {
+            // Keep the times below the glass even at the very start and end of the chapter.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = CHAPTER_INSET).heightIn(min = 24.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
                 Text(elapsed, color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time)
                 Text(
                     segment.target?.let { Format.remaining(segmentScale.last - it.positionMs) } ?: state.remainingText,
@@ -149,7 +155,7 @@ internal fun PlayerScrubbers(state: PlayerUiState, onSeekTo: (Long) -> Unit, mod
                     onDropped = dropped,
                 )
             }
-            Text(bookLine, Modifier.tuckUnderBar(ScrubberLook.BOOK), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time, textAlign = TextAlign.Center)
+            Text(bookLine, Modifier.padding(horizontal = BOOK_INSET).tuckUnderBar(ScrubberLook.BOOK), color = PagewornTheme.colors.secondaryInk, style = PagewornTheme.type.time, textAlign = TextAlign.Center)
         }
         undo?.let { offer ->
             TextAction(
@@ -181,12 +187,10 @@ private enum class BarFill { RIBBON, GRAPHITE }
 
 /**
  * The whole-book scale is slimmer and drawn in graphite, so the two never read as one another. The
- * book's thumb is a bead made from a key's face, ivory like the book's keys. The chapter's is a
- * transparent dragger that shows only a line through its position, so a finger on it hides neither
- * the bar nor the place it marks.
+ * book's thumb is an ivory bead. The chapter's glass lets the ribbon show through.
  */
 private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, val touchHeight: Dp, @DrawableRes val bead: Int?, val fill: BarFill, val tag: String) {
-    SEGMENT(8.dp, 20.dp, 64.dp, null, BarFill.RIBBON, "chapterScrubberThumb"),
+    SEGMENT(8.dp, 44.dp, 64.dp, null, BarFill.RIBBON, "chapterScrubberThumb"),
     BOOK(5.dp, 14.dp, 48.dp, R.drawable.pw_key_ivory_round, BarFill.GRAPHITE, "bookScrubberThumb"),
 }
 
@@ -255,6 +259,9 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
     val mark = PagewornTheme.colors.secondaryInk.copy(alpha = markAlpha)
     val haptic = LocalHapticFeedback.current
     val ticks = remember { NotchTicks() }
+    // Material insets the track by half a thumb. Keep the chapter ends aligned with the
+    // times and leave the entire glass inside the gesture area, even at the two extremes.
+    val inset = if (look == ScrubberLook.SEGMENT) CHAPTER_INSET - look.thumbSize / 2 else BOOK_INSET
     Slider(
         value = fraction,
         onValueChange = {
@@ -275,7 +282,7 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
         },
         enabled = enabled,
         interactionSource = interaction,
-        modifier = Modifier.fillMaxWidth().semantics {
+        modifier = Modifier.fillMaxWidth().padding(horizontal = inset).semantics {
             contentDescription = name
             stateDescription = if (enabled) value else player.transportDisabledReason ?: value
             customActions = if (!enabled) emptyList() else listOf(
@@ -284,14 +291,9 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
             )
         },
         thumb = {
-            // The slider lays its bar out from this box's width, so it keeps the dragger's layout
-            // width; the square inside gives the thumb a 48 dp presence, and the mark is what
-            // shows. The slider's own gesture area is the whole bar, so the square is only a
-            // bounds node.
-            val markHeight = look.bead?.let { look.thumbSize } ?: LINE_HEIGHT
             Box(Modifier.size(look.thumbSize, look.touchHeight), contentAlignment = Alignment.Center) {
                 Box(Modifier.requiredSize(THUMB_TARGET).testTag(look.tag))
-                if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING, markHeight + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, RoundedCornerShape(percent = 50)))
+                if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))
                 val alpha = if (enabled) 1f else DISABLED_ALPHA
                 val bead = look.bead
                 if (bead != null) {
@@ -302,9 +304,7 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
                         alpha = alpha,
                     )
                 } else {
-                    // Nothing but the line, so the bar under a finger stays in view and the
-                    // position reads at a glance across the whole touch height.
-                    Box(Modifier.requiredSize(LINE_WIDTH, LINE_HEIGHT).background(PagewornTheme.colors.primaryInk.copy(alpha = alpha)))
+                    ChapterThumb(Modifier.size(look.thumbSize).alpha(alpha))
                 }
             }
         },
@@ -318,6 +318,49 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
             )
         },
     )
+}
+
+/** A clear lens with a polished bevel. The fine pale edge keeps the ink visible over the ribbon. */
+@Composable
+private fun ChapterThumb(modifier: Modifier) {
+    val ink = PagewornTheme.colors.primaryInk
+    val highContrast = LocalHighContrast.current
+    Canvas(modifier) {
+        val radius = size.minDimension / 2
+        val edge = if (highContrast) 2.dp.toPx() else 1.dp.toPx()
+        if (!highContrast) {
+            // Cast the shadow only at the rim so it does not darken the track inside the lens.
+            val shadowCentre = center + Offset(0f, 2.dp.toPx())
+            val reach = radius + 4.dp.toPx()
+            drawCircle(
+                Brush.radialGradient(
+                    0.68f to Color.Transparent, 0.84f to ink.copy(alpha = 0.28f), 1f to Color.Transparent,
+                    center = shadowCentre, radius = reach,
+                ),
+                reach, shadowCentre,
+            )
+            drawCircle(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.65f), 0.45f to Color.White.copy(alpha = 0.06f),
+                    0.65f to Color.Transparent, 1f to ink.copy(alpha = 0.14f),
+                ),
+            )
+            val bevel = Brush.linearGradient(
+                listOf(Color.White, Color.White.copy(alpha = 0.45f), ink.copy(alpha = 0.38f)),
+            )
+            drawCircle(bevel, radius - 2.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+            val inset = 4.dp.toPx()
+            drawArc(
+                Color.White, 202f, 54f, false, topLeft = Offset(inset, inset),
+                size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+        drawCircle(ink.copy(alpha = if (highContrast) 1f else 0.72f), radius - edge / 2, style = Stroke(edge))
+        val halfLine = Offset(0f, 15.dp.toPx())
+        drawLine(Color.White.copy(alpha = 0.85f), center - halfLine, center + halfLine, 4.dp.toPx(), StrokeCap.Round)
+        drawLine(ink, center - halfLine, center + halfLine, 2.dp.toPx(), StrokeCap.Round)
+    }
 }
 
 /**
@@ -379,9 +422,8 @@ private fun Modifier.notched(notchesMs: List<Long>, scale: LongRange, filledFrac
     }
 
 private val THUMB_TARGET = 48.dp
-/** The chapter's dragger is transparent: a line this wide and tall through the position is all that shows. */
-private val LINE_WIDTH = 3.dp
-private val LINE_HEIGHT = 32.dp
+private val CHAPTER_INSET = 30.dp
+private val BOOK_INSET = 20.dp
 /** The undo between the bars keeps the 48 dp target every other action has. */
 private val UNDO_TARGET = 48.dp
 /** How long a finished drag offers the place it left, and the least move that is worth undoing. */
@@ -392,7 +434,7 @@ private const val GROOVE_ALPHA = 0.22f
 /** The shadow on the groove's upper wall, and how far down the bar it fades out. */
 private const val GROOVE_SHADE_ALPHA = 0.2f
 private const val GROOVE_SHADE_DEPTH = 0.55f
-/** Distance from the centre of either bar to the top of its times, independent of touch height. */
+/** Distance from the centre of the book bar to the top of its times. */
 private val TIMES_OFFSET = 12.dp
 private val FOCUS_RING = 10.dp
 /** A bead stands a little proud of its bar, as a key does of the page. */
