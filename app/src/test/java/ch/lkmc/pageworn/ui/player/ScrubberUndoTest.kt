@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -88,7 +89,13 @@ class ScrubberUndoTest {
         show()
 
         drag("Chapter position")
-        drag("Chapter position")
+        // From the bar beside the thumb, past the place the first drag left and back to it.
+        compose.onNodeWithContentDescription("Chapter position").performTouchInput {
+            down(center - Offset(40.dp.toPx(), 0f))
+            moveTo(center + Offset(60.dp.toPx(), 0f))
+            moveTo(center + Offset(40.dp.toPx(), 0f))
+            up()
+        }
 
         compose.onNodeWithContentDescription("Undo position change").assertDoesNotExist()
     }

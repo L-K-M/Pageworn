@@ -3,15 +3,21 @@ package ch.lkmc.pageworn.ui.player
 import android.graphics.BitmapFactory
 import android.os.SystemClock
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -29,12 +36,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -55,13 +62,19 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -75,6 +88,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
 import ch.lkmc.pageworn.core.skip.SkipDirection
 import ch.lkmc.pageworn.core.skip.label
 import ch.lkmc.pageworn.R
@@ -83,6 +98,7 @@ import ch.lkmc.pageworn.ui.model.Copy
 import ch.lkmc.pageworn.ui.model.Format
 import ch.lkmc.pageworn.ui.model.PlayerUiState
 import ch.lkmc.pageworn.ui.theme.LocalHighContrast
+import ch.lkmc.pageworn.ui.theme.LocalReducedMotion
 import ch.lkmc.pageworn.ui.theme.PagewornTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -187,11 +203,12 @@ private enum class BarFill { RIBBON, GRAPHITE }
 
 /**
  * The whole-book scale is slimmer and drawn in graphite, so the two never read as one another. The
- * book's thumb is an ivory bead. The chapter's glass lets the ribbon show through.
+ * book's thumb is an ivory bead. The chapter's glass lets the ribbon show through. A thumb in hand
+ * is lifted off the page and drawn [heldSize] across.
  */
-private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, val touchHeight: Dp, @DrawableRes val bead: Int?, val fill: BarFill, val tag: String) {
-    SEGMENT(8.dp, 44.dp, 64.dp, null, BarFill.RIBBON, "chapterScrubberThumb"),
-    BOOK(5.dp, 14.dp, 48.dp, R.drawable.pw_key_ivory_round, BarFill.GRAPHITE, "bookScrubberThumb"),
+private enum class ScrubberLook(val trackHeight: Dp, val thumbSize: Dp, val heldSize: Dp, val touchHeight: Dp, @DrawableRes val bead: Int?, val fill: BarFill, val tag: String) {
+    SEGMENT(8.dp, 44.dp, 56.dp, 64.dp, null, BarFill.RIBBON, "chapterScrubberThumb"),
+    BOOK(5.dp, 14.dp, 20.dp, 48.dp, R.drawable.pw_key_ivory_round, BarFill.GRAPHITE, "bookScrubberThumb"),
 }
 
 /** Where a finger holds a scrubber, on the scale it had when it was touched. */
@@ -200,38 +217,105 @@ private data class ScrubTarget(val scale: LongRange, val positionMs: Long)
 private class ScrubState {
     var target by mutableStateOf<ScrubTarget?>(null)
         private set
-    /** Where the position stood when the current or last drag began. */
+    /** Where the position stood when the finger of the current or last drag landed. */
     var origin by mutableStateOf<Long?>(null)
+        private set
+    /** Whether a finger has the thumb itself, from the moment it lands on it. */
+    var held by mutableStateOf(false)
         private set
     private var dragging by mutableStateOf(false)
 
-    /** Holds [fraction] of the scale; returns where the same drag held the thumb before, or null when this starts one. */
+    /** Whether the thumb is in hand: held, or brought along by a drag that began on the bar. */
+    val active: Boolean get() = held || dragging
+
+    /**
+     * Takes the thumb where it stands, at [shownMs] of [scale], while the player is at [positionMs].
+     * Playback no longer moves it. Returns false when a drag from the bar already has it.
+     */
+    fun hold(scale: LongRange, shownMs: Long, positionMs: Long): Boolean {
+        if (dragging) return false
+        held = true
+        origin = positionMs
+        target = ScrubTarget(scale, shownMs)
+        return true
+    }
+
+    /** Moves the thumb to [fraction] of the scale; returns where the same drag had it before, or null when this starts one. */
     fun move(scale: LongRange, fraction: Float, positionMs: Long): Long? {
-        // Playback can enter the next segment under the finger; the drag keeps the scale it began on.
-        val previous = target?.takeIf { dragging }
-        val held = previous?.scale ?: scale
-        if (!dragging) origin = positionMs
+        // Playback can enter the next segment under the finger; the thumb keeps the scale it was taken on.
+        val taken = target?.takeIf { active }
+        val kept = taken?.scale ?: scale
+        val from = taken?.positionMs.takeIf { dragging }
+        if (!active) origin = positionMs
         dragging = true
-        target = ScrubTarget(held, held.first + ((held.last - held.first).toDouble() * fraction).toLong())
-        return previous?.positionMs
+        target = ScrubTarget(kept, kept.first + ((kept.last - kept.first).toDouble() * fraction).toLong())
+        return from
     }
 
     fun drop(): Long? {
+        held = false
         dragging = false
         return target?.positionMs
+    }
+
+    /** Lets go of the thumb and leaves the position as it is. */
+    fun cancel() {
+        held = false
+        dragging = false
+        target = null
     }
 
     /** Holds a released thumb until the player has moved, so it does not jump back first. */
     @Composable
     fun ReleaseWhenMoved(positionMs: Long) {
         LaunchedEffect(positionMs) {
-            if (!dragging) target = null
+            if (!active) target = null
         }
-        LaunchedEffect(target, dragging) {
-            if (dragging || target == null) return@LaunchedEffect
+        LaunchedEffect(target, active) {
+            if (active || target == null) return@LaunchedEffect
             delay(RELEASE_HOLD_MS)
             target = null
         }
+    }
+}
+
+/**
+ * Gives a finger the thumb from the moment it lands on it. The slider around the thumb waits for
+ * the touch slop and only then brings the thumb to the finger, so a press showed nothing and the
+ * start of a drag was lost. Every later change is consumed, so neither the slider nor the page's
+ * scroll takes the finger.
+ *
+ * [onTake] returns false to leave the finger to the slider. [onMove] gets how far the finger has
+ * gone along the bar since it landed, in pixels and less [FINGER_REST]. [onDrop] follows a finger
+ * that lifts elsewhere, and [onCancel] every other end: it lifted where it landed, or the system
+ * took it for a gesture of its own.
+ */
+private suspend fun PointerInputScope.detectHold(onTake: () -> Boolean, onMove: (Float) -> Unit, onDrop: () -> Unit, onCancel: () -> Unit) = awaitEachGesture {
+    // Left unconsumed, so the slider knows where it was. Should this finger lift while another stays
+    // on the bar, the slider brings the thumb to that one and measures from here.
+    val down = awaitFirstDown()
+    if (!onTake()) return@awaitEachGesture
+
+    val rest = FINGER_REST.toPx()
+    var travel = 0f
+    var moved = 0f
+    var lifted = false
+    try {
+        while (!lifted) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            if (change.isConsumed) break
+            lifted = change.changedToUp()
+            travel += change.positionChange().x
+            change.consume()
+
+            val beyond = travel - travel.coerceIn(-rest, rest)
+            if (!lifted && beyond != moved) {
+                moved = beyond
+                onMove(moved)
+            }
+        }
+    } finally {
+        if (lifted && moved != 0f) onDrop() else onCancel()
     }
 }
 
@@ -259,27 +343,54 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
     val mark = PagewornTheme.colors.secondaryInk.copy(alpha = markAlpha)
     val haptic = LocalHapticFeedback.current
     val ticks = remember { NotchTicks() }
+    val slide: (Float) -> Unit = { to ->
+        val from = scrub.move(scale, to, player.positionMs)
+        if (from == null) onDragStarted()
+        val target = scrub.target?.positionMs
+        if (from != null && target != null && crossesNotch(notches, from, target) && ticks.take(SystemClock.uptimeMillis())) {
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+    }
+    val drop: () -> Unit = {
+        val to = scrub.drop()
+        val from = scrub.origin
+        if (to != null) {
+            onSeekTo(to)
+            if (from != null) onDropped(from, to)
+        }
+    }
+    // A hold outlasts the compositions it causes, so it reads each of these as it is by then.
+    val take by rememberUpdatedState { if (scrub.hold(scale, positionMs, player.positionMs)) fraction else null }
+    val currentSlide by rememberUpdatedState(slide)
+    val currentDrop by rememberUpdatedState(drop)
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // At either end of a bar the thumb reaches the strip where a swipe inward means Back. Android
+    // keeps that gesture off the thumb of its own seek bar, and Compose leaves it to the app.
+    val hold = Modifier.systemGestureExclusion().pointerInput(scrub, rightToLeft) {
+        var start = 0f
+        detectHold(
+            onTake = { take()?.also { start = it } != null },
+            // The thumb waits at an end for a finger that overshot it to come back.
+            onMove = { distance -> currentSlide((start + (if (rightToLeft) -distance else distance) / trackWidthPx).coerceIn(0f, 1f)) },
+            onDrop = { currentDrop() },
+            onCancel = { scrub.cancel() },
+        )
+    }
+    val reduced = LocalReducedMotion.current
+    val lift by animateFloatAsState(
+        if (scrub.active) 1f else 0f,
+        if (reduced) snap() else tween(if (scrub.active) THUMB_LIFT_MS else THUMB_SETTLE_MS),
+        label = "thumb lift",
+    )
     // Material insets the track by half a thumb. Keep the chapter ends aligned with the
     // times and leave the entire glass inside the gesture area, even at the two extremes.
     val inset = if (look == ScrubberLook.SEGMENT) CHAPTER_INSET - look.thumbSize / 2 else BOOK_INSET
     Slider(
         value = fraction,
-        onValueChange = {
-            val from = scrub.move(scale, it, player.positionMs)
-            if (from == null) onDragStarted()
-            val to = scrub.target?.positionMs
-            if (from != null && to != null && crossesNotch(notches, from, to) && ticks.take(SystemClock.uptimeMillis())) {
-                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            }
-        },
-        onValueChangeFinished = {
-            val to = scrub.drop()
-            val from = scrub.origin
-            if (to != null) {
-                onSeekTo(to)
-                if (from != null) onDropped(from, to)
-            }
-        },
+        // The slider still serves the bar, the keyboard and TalkBack, none of which may take a
+        // thumb out of the hand that holds it.
+        onValueChange = { if (!scrub.held) slide(it) },
+        onValueChangeFinished = { if (!scrub.held) drop() },
         enabled = enabled,
         interactionSource = interaction,
         modifier = Modifier.fillMaxWidth().padding(horizontal = inset).semantics {
@@ -292,19 +403,18 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
         },
         thumb = {
             Box(Modifier.size(look.thumbSize, look.touchHeight), contentAlignment = Alignment.Center) {
-                Box(Modifier.requiredSize(THUMB_TARGET).testTag(look.tag))
-                if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))
-                val alpha = if (enabled) 1f else DISABLED_ALPHA
-                val bead = look.bead
-                if (bead != null) {
-                    val lift = if (enabled) BEAD_LIFT else 0.dp
-                    Image(
-                        painterResource(bead), null,
-                        Modifier.size(look.thumbSize).shadow(lift, CircleShape, ambientColor = PagewornTheme.colors.primaryInk, spotColor = PagewornTheme.colors.primaryInk),
-                        alpha = alpha,
-                    )
-                } else {
-                    ChapterThumb(Modifier.size(look.thumbSize).alpha(alpha))
+                Box(Modifier.requiredSize(THUMB_TARGET, look.touchHeight).testTag(look.tag).then(if (enabled) hold else Modifier))
+                Box(
+                    Modifier.size(look.thumbSize).graphicsLayer {
+                        val grown = lerp(1f, look.heldSize / look.thumbSize, lift)
+                        scaleX = grown
+                        scaleY = grown
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (focused) Box(Modifier.requiredSize(look.thumbSize + FOCUS_RING).border(2.dp, PagewornTheme.colors.primaryInk, CircleShape))
+                    if (look.bead != null) BookThumb(look.bead, enabled) { lift }
+                    else ChapterThumb(Modifier.fillMaxSize().alpha(if (enabled) 1f else DISABLED_ALPHA)) { lift }
                 }
             }
         },
@@ -320,21 +430,45 @@ private fun Scrubber(look: ScrubberLook, scrub: ScrubState, positionMs: Long, sc
     )
 }
 
-/** A clear lens with a polished bevel. The fine pale edge keeps the ink visible over the ribbon. */
+/** An ivory bead that stands higher over the page the further it is lifted. Disabled, it lies flat. */
 @Composable
-private fun ChapterThumb(modifier: Modifier) {
+private fun BookThumb(@DrawableRes bead: Int, enabled: Boolean, lift: () -> Float) {
     val ink = PagewornTheme.colors.primaryInk
+    Image(
+        painterResource(bead), null,
+        Modifier.fillMaxSize().graphicsLayer {
+            shadowElevation = if (enabled) lerp(BEAD_LIFT, BEAD_HELD_LIFT, lift()).toPx() else 0f
+            shape = CircleShape
+            clip = enabled
+            ambientShadowColor = ink
+            spotShadowColor = ink
+        },
+        alpha = if (enabled) 1f else DISABLED_ALPHA,
+    )
+}
+
+/**
+ * A clear lens with a polished bevel. The fine pale edge keeps the ink visible over the ribbon.
+ * Lifted, its rim turns oxblood and thickens, and the shadow under it falls lower and spreads.
+ */
+@Composable
+private fun ChapterThumb(modifier: Modifier, lift: () -> Float) {
+    val ink = PagewornTheme.colors.primaryInk
+    val accent = PagewornTheme.colors.accent
     val highContrast = LocalHighContrast.current
     Canvas(modifier) {
+        val lifted = lift()
         val radius = size.minDimension / 2
-        val edge = if (highContrast) 2.dp.toPx() else 1.dp.toPx()
+        val edge = (if (highContrast) lerp(2.dp, 3.dp, lifted) else lerp(1.dp, 2.dp, lifted)).toPx()
         if (!highContrast) {
             // Cast the shadow only at the rim so it does not darken the track inside the lens.
-            val shadowCentre = center + Offset(0f, 2.dp.toPx())
-            val reach = radius + 4.dp.toPx()
+            val shadowCentre = center + Offset(0f, lerp(2.dp, 4.dp, lifted).toPx())
+            val reach = radius + lerp(4.dp, 8.dp, lifted).toPx()
             drawCircle(
                 Brush.radialGradient(
-                    0.68f to Color.Transparent, 0.84f to ink.copy(alpha = 0.28f), 1f to Color.Transparent,
+                    0.68f to Color.Transparent, 0.84f to ink.copy(alpha = 0.28f),
+                    // Straight at rest. Lifted, it has faded early and trails off.
+                    0.92f to ink.copy(alpha = lerp(0.14f, 0.07f, lifted)), 1f to Color.Transparent,
                     center = shadowCentre, radius = reach,
                 ),
                 reach, shadowCentre,
@@ -356,7 +490,8 @@ private fun ChapterThumb(modifier: Modifier) {
                 style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round),
             )
         }
-        drawCircle(ink.copy(alpha = if (highContrast) 1f else 0.72f), radius - edge / 2, style = Stroke(edge))
+        val rim = lerp(ink.copy(alpha = if (highContrast) 1f else 0.72f), accent, lifted)
+        drawCircle(rim, radius - edge / 2, style = Stroke(edge))
         val halfLine = Offset(0f, 15.dp.toPx())
         drawLine(Color.White.copy(alpha = 0.85f), center - halfLine, center + halfLine, 4.dp.toPx(), StrokeCap.Round)
         drawLine(ink, center - halfLine, center + halfLine, 2.dp.toPx(), StrokeCap.Round)
@@ -422,6 +557,8 @@ private fun Modifier.notched(notchesMs: List<Long>, scale: LongRange, filledFrac
     }
 
 private val THUMB_TARGET = 48.dp
+/** A fingertip rolls this far while it rests, too little to mean a move. */
+private val FINGER_REST = 2.dp
 private val CHAPTER_INSET = 30.dp
 private val BOOK_INSET = 20.dp
 /** The undo between the bars keeps the 48 dp target every other action has. */
@@ -437,8 +574,12 @@ private const val GROOVE_SHADE_DEPTH = 0.55f
 /** Distance from the centre of the book bar to the top of its times. */
 private val TIMES_OFFSET = 12.dp
 private val FOCUS_RING = 10.dp
-/** A bead stands a little proud of its bar, as a key does of the page. */
+/** A bead stands a little proud of its bar, as a key does of the page, and higher in hand. */
 private val BEAD_LIFT = 2.dp
+private val BEAD_HELD_LIFT = 5.dp
+/** A thumb is in hand at once and settles back a little slower, as the keys do. */
+private const val THUMB_LIFT_MS = 80
+private const val THUMB_SETTLE_MS = 140
 private val NOTCH_WIDTH = 2.dp
 /** The closest two notches may stand: closer boundaries share the first one's notch. */
 private val NOTCH_SPACING = 6.dp
