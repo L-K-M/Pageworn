@@ -79,9 +79,16 @@ class ScrubberThumbLineTest {
     fun theGlassLiftsWhileAFingerHoldsItAndSettlesAfterwards() {
         show().assertAtRest()
 
+        // At once, without waiting for a move or to rule out a tap.
+        compose.mainClock.autoAdvance = false
         touch { down(it) }
+        repeat(LIFT_FRAMES) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeByFrame()
+        }
         capture().assertInHand()
 
+        compose.mainClock.autoAdvance = true
         touch { up() }
         capture().assertAtRest()
     }
@@ -201,6 +208,8 @@ class ScrubberThumbLineTest {
         /** Outside the resting glass, which reaches 22 dp, and across the rim of the lifted one. */
         val HELD_RIM = 25..29
         const val DIAGONAL = 1.4142f
+        /** About 120 ms of frames. The lift takes 80 ms and a few frames to start. */
+        const val LIFT_FRAMES = 8
         /** Red over blue of the accent (#833828) is about 0.36; the ink's is under 0.1. */
         const val OXBLOOD = 0.25f
     }
