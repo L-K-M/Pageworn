@@ -23,6 +23,7 @@ let package = Package(
             ],
             sources: [
                 "SleepPlan.swift", "Timeline.swift", "Books.swift", "Connection.swift", "FileSink.swift", "Media.swift",
+                "ScrubClaim.swift",
             ],
             swiftSettings: [.enableUpcomingFeature("BareSlashRegexLiterals")]),
         .testTarget(name: "PagewornTests", dependencies: ["Pageworn"], path: "Tests"),

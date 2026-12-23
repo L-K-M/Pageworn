@@ -38,6 +38,8 @@ struct PlayerView: View {
     @Environment(\.colorSchemeContrast) var contrast
     @State private var sheet: PlayerSheet?
     @State private var preview: Double?
+    /// Arbitrates which scale's finger holds the shared position, so a second finger cannot take it.
+    @State private var claim = ScrubClaim()
     /// The place a drag on either scale left, offered back for a few seconds after it lands.
     @State private var undo: Double?
     private var player: Playback { reader.player }
@@ -115,7 +117,8 @@ struct PlayerView: View {
         return VStack(spacing: 0) {
             Text(segment.title).font(.book(17, "MediumItalic")).multilineTextAlignment(.center)
             Groove(
-                title: segment.title, range: segment.start...segment.end, position: time, preview: $preview,
+                title: segment.title, scale: .segment, range: segment.start...segment.end, position: time,
+                preview: $preview, claim: $claim,
                 began: { undo = nil }, moved: offer, seek: player.seek)
             HStack {
                 Text(clockTime(time - segment.start))
@@ -139,7 +142,8 @@ struct PlayerView: View {
             .zIndex(undo == nil ? 0 : 1)
             .padding(.top, 8) // Keep the Undo target below the glass.
             Groove(
-                title: "Book", range: 0...map.duration, position: time, preview: $preview,
+                title: "Book", scale: .book, range: 0...map.duration, position: time,
+                preview: $preview, claim: $claim,
                 marks: map.segments.map(\.start), began: { undo = nil }, moved: offer, seek: player.seek)
             Text("Book · \(clockTime(time)) of \(clockTime(map.duration))").foregroundStyle(Color.pencil)
         }.font(.book(15)).monospacedDigit()
@@ -221,9 +225,12 @@ struct PlayerView: View {
 
 private struct Groove: View {
     let title: String
+    /// The scale this bar draws, named when it asks the shared claim for the position.
+    let scale: ScrubScale
     let range: ClosedRange<Double>
     let position: Double
     @Binding var preview: Double?
+    @Binding var claim: ScrubClaim
     var marks: [Double] = []
     /// Called when a drag starts to move the position, and again with where it began and where it landed.
     let began: () -> Void
@@ -292,6 +299,8 @@ private struct Groove: View {
             .frame(height: geo.size.height).contentShape(Rectangle())
             .gesture(
                 SpatialTapGesture().onEnded { tap in
+                    // A finger holds the position; a second finger's tap cannot move it.
+                    guard claim.tapAllowed else { return }
                     let to = bounds.lowerBound + length * min(1, max(0, (tap.location.x - inset) / width))
                     // A drag that is over quickly ends as a tap too, on the place it has just sought.
                     guard abs(to - position) >= 1 else { return }
@@ -328,7 +337,12 @@ private struct Groove: View {
         .accessibilityAdjustableAction { direction in
             seek(min(bounds.upperBound, max(bounds.lowerBound, position + (direction == .increment ? 10 : -10))))
         }
-        .onChange(of: held || dragged) { _, touched in if !touched { letGo() } }
+        .onChange(of: held || dragged) { _, touched in
+            if !touched {
+                letGo()
+                claim.released(scale)
+            }
+        }
     }
 
     /// Gives a finger the thumb from the moment it lands on it, and moves the thumb as far as the
@@ -344,8 +358,11 @@ private struct Groove: View {
             .onEnded { _ in drop() }
     }
 
-    /// Takes the thumb where it stands. Playback no longer moves it.
+    /// Takes the thumb where it stands. Playback no longer moves it. Refused while the other
+    /// scale's finger holds the position, and this gesture then stays refused until every finger
+    /// lifts from this bar.
     private func take() {
+        guard claim.take(scale) else { return }
         dragRange = range
         origin = position
         preview = position
@@ -369,11 +386,11 @@ private struct Groove: View {
     }
 
     private func letGo() {
-        // The preview is shared, and may belong to a finger on the other bar.
         guard dragRange != nil else { return }
         preview = nil
         dragRange = nil
         origin = nil
+        claim.letGo(scale)
     }
 }
 
