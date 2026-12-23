@@ -225,20 +225,28 @@ private struct Groove: View {
     let position: Double
     @Binding var preview: Double?
     var marks: [Double] = []
-    /// Called when a finger lands on the bar, and again with where it began and where it landed.
+    /// Called when a drag starts to move the position, and again with where it began and where it landed.
     let began: () -> Void
     let moved: (Double, Double) -> Void
     let seek: (Double) -> Void
+    /// The scale a finger took, and where the position stood when it did. Set while the thumb is in hand.
     @State private var dragRange: ClosedRange<Double>?
     @State private var origin: Double?
+    /// These end with their gesture even when the system takes it back, which calls no `onEnded`.
+    @GestureState private var held = false
+    @GestureState private var dragged = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
     private var whole: Bool { !marks.isEmpty }
     private let trackInset: CGFloat = 9
+    /// A fingertip rolls this far while it rests, too little to mean a move.
+    private let fingerRest: CGFloat = 2
     private var inset: CGFloat { whole ? trackInset : ChapterThumb.diameter / 2 }
 
     var body: some View {
         let bounds = dragRange ?? range
         let length = bounds.upperBound - bounds.lowerBound
         let fraction = max(0, min(1, (position - bounds.lowerBound) / length))
+        let inHand = dragRange != nil
         GeometryReader { geo in
             let width = max(1, geo.size.width - 2 * inset)
             ZStack(alignment: .leading) {
@@ -260,7 +268,9 @@ private struct Groove: View {
                     }
                     Circle().fill(Color.gilt)
                         .overlay { Circle().stroke(Color.pencil, lineWidth: 1) }
-                        .frame(width: 13, height: 13).shadow(radius: 1, y: 1)
+                        .frame(width: 13, height: 13).shadow(radius: inHand ? 2 : 1, y: inHand ? 3 : 1)
+                        .scaleEffect(inHand ? 1.45 : 1)
+                        .animation(reduce ? nil : .easeOut(duration: inHand ? 0.08 : 0.14), value: inHand)
                         .offset(x: (width * fraction) - 6.5)
                 } else {
                     Capsule().fill(Color.oxblood)
@@ -273,7 +283,9 @@ private struct Groove: View {
             .frame(width: width, height: whole ? 5 : 10)
             .overlay(alignment: .leading) {
                 if !whole {
-                    ChapterThumb().offset(x: width * fraction - inset)
+                    ChapterThumb(inHand: inHand)
+                        .animation(reduce ? nil : .easeOut(duration: inHand ? 0.08 : 0.14), value: inHand)
+                        .offset(x: width * fraction - inset)
                 }
             }
             .padding(.horizontal, inset)
@@ -281,28 +293,32 @@ private struct Groove: View {
             .gesture(
                 SpatialTapGesture().onEnded { tap in
                     let to = bounds.lowerBound + length * min(1, max(0, (tap.location.x - inset) / width))
+                    // A drag that is over quickly ends as a tap too, on the place it has just sought.
+                    guard abs(to - position) >= 1 else { return }
                     seek(to)
                     moved(position, to)
                 }
             )
             .simultaneousGesture(
-                DragGesture(minimumDistance: 8).onChanged { event in
-                    if dragRange == nil {
-                        guard abs(event.translation.width) > abs(event.translation.height) else { return }
-                        dragRange = range
-                        origin = position
-                        began()
+                DragGesture(minimumDistance: 8).updating($dragged) { _, dragged, _ in dragged = true }
+                    .onChanged { event in
+                        guard !held else { return }
+                        if dragRange == nil {
+                            guard abs(event.translation.width) > abs(event.translation.height) else { return }
+                            take()
+                        }
+                        slide(to: bounds.lowerBound + length * (event.location.x - inset) / width)
                     }
-                    preview = bounds.lowerBound + length * min(1, max(0, (event.location.x - inset) / width))
-                }.onEnded { _ in
-                    if dragRange != nil, let preview {
-                        seek(preview)
-                        if let origin { moved(origin, preview) }
-                    }
-                    self.preview = nil
-                    dragRange = nil
-                    origin = nil
-                })
+                    .onEnded { _ in if !held { drop() } }
+            )
+            // Over the bar rather than in it, so a finger on the thumb reaches neither of its gestures.
+            .overlay(alignment: .leading) {
+                Color.clear.contentShape(Rectangle()).frame(width: 48)
+                    .offset(x: inset + width * fraction - 24)
+                    .gesture(hold(along: width, of: length))
+                    // A drag that began on the bar already has the thumb. A second finger cannot take it.
+                    .allowsHitTesting(held || !dragged)
+            }
         }
         // Extend the touch area into the page margins while keeping the track endpoints fixed.
         .padding(.horizontal, trackInset - inset)
@@ -312,14 +328,64 @@ private struct Groove: View {
         .accessibilityAdjustableAction { direction in
             seek(min(bounds.upperBound, max(bounds.lowerBound, position + (direction == .increment ? 10 : -10))))
         }
+        .onChange(of: held || dragged) { _, touched in if !touched { letGo() } }
+    }
+
+    /// Gives a finger the thumb from the moment it lands on it, and moves the thumb as far as the
+    /// finger goes. The distance is measured on the screen, as the thumb moves under it.
+    private func hold(along width: CGFloat, of length: Double) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global).updating($held) { _, held, _ in held = true }
+            .onChanged { event in
+                if dragRange == nil { take() }
+                guard let origin else { return }
+                let travel = event.translation.width
+                slide(to: origin + length * (travel - min(fingerRest, max(-fingerRest, travel))) / width)
+            }
+            .onEnded { _ in drop() }
+    }
+
+    /// Takes the thumb where it stands. Playback no longer moves it.
+    private func take() {
+        dragRange = range
+        origin = position
+        preview = position
+    }
+
+    private func slide(to place: Double) {
+        guard let dragRange else { return }
+        let next = min(dragRange.upperBound, max(dragRange.lowerBound, place))
+        guard next != preview else { return }
+        if preview == origin { began() }
+        preview = next
+    }
+
+    /// Lets go of the thumb. One that is where it was taken leaves the position alone.
+    private func drop() {
+        if let origin, let preview, preview != origin {
+            seek(preview)
+            moved(origin, preview)
+        }
+        letGo()
+    }
+
+    private func letGo() {
+        // The preview is shared, and may belong to a finger on the other bar.
+        guard dragRange != nil else { return }
+        preview = nil
+        dragRange = nil
+        origin = nil
     }
 }
 
+/// A clear lens over the ribbon. In hand it is lifted: larger, rimmed in oxblood, its shadow lower.
 private struct ChapterThumb: View {
     static let diameter: CGFloat = 44
+    static let heldDiameter: CGFloat = 56
+    let inHand: Bool
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let high = contrast == .increased
         ZStack {
             if contrast == .standard {
                 Circle().fill(
@@ -336,13 +402,14 @@ private struct ChapterThumb: View {
                 Circle().inset(by: 4).trim(from: 0.56, to: 0.71)
                     .stroke(.white, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             }
-            Circle().strokeBorder(Color.ink.opacity(contrast == .increased ? 1 : 0.72),
-                                  lineWidth: contrast == .increased ? 2 : 1)
-                .shadow(color: contrast == .increased ? .clear : Color.ink.opacity(0.6), radius: 2, y: 2)
+            Circle().strokeBorder(inHand ? Color.oxblood : Color.ink.opacity(high ? 1 : 0.72),
+                                  lineWidth: (high ? 2 : 1) + (inHand ? 1 : 0))
+                .shadow(color: high ? .clear : Color.ink.opacity(0.6), radius: inHand ? 4 : 2, y: inHand ? 4 : 2)
             Capsule().fill(Color.ink).frame(width: 2, height: 32)
                 .background { Capsule().fill(.white.opacity(0.85)).padding(-1) }
         }
         .frame(width: Self.diameter, height: Self.diameter)
+        .scaleEffect(inHand ? Self.heldDiameter / Self.diameter : 1)
     }
 }
 

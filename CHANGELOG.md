@@ -34,6 +34,11 @@ All notable changes to this project are documented here. The format follows
 
 - The chapter timeline has a large, clear glass thumb. A fine vertical
   line marks your exact position, and the ribbon shows through the glass.
+- Both timelines take hold of their thumb as soon as you touch it. The thumb
+  lifts while you hold it and follows your finger without a jump. Touching it
+  without moving it leaves your place alone.
+- Dragging a thumb inward from either end of a timeline no longer sets off
+  Android's back gesture. On iPhone, a quick drag keeps its Undo offer.
 - Sleep fades out over 7.5 seconds. A timed stop moves the play position
   back ten seconds so you can hear the last words again.
 - The upper timeline in the player has a taller touch target.
