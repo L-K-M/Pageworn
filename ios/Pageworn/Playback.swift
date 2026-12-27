@@ -13,6 +13,7 @@ import UIKit
     private var interrupted = false
     private var retry = false
     private var checkpoint = 0.0
+    private var resumeCheckpoint = ResumeCheckpoint()
     private var deadline: Double?
     private var boundary: Double?
     private var lastWindowCheck = Date.distantPast
@@ -136,8 +137,10 @@ import UIKit
         position = min(max(0, start), book.timeline.duration)
         if position == book.timeline.duration { position = 0 }
         arm(startLength)
+        checkpoint = position
+        resumeCheckpoint.begin(at: position, saved: saved, requested: requested)
         move(to: position)
-        commit(.ordinary)
+        commit(.exact)
         metadata()
     }
 
@@ -165,6 +168,7 @@ import UIKit
 
     func resolve(_ previous: Bool) {
         guard let choice, let book = current else { return }
+        resumeCheckpoint.didNavigate()
         position = previous ? min(choice.position, book.timeline.duration) : 0
         commit(.exact)
         play(book.id, at: position)
@@ -200,6 +204,7 @@ import UIKit
     func seek(_ seconds: Double) {
         guard let book = current, !book.damaged, choice == nil, seconds.isFinite else { return }
         slept = false
+        resumeCheckpoint.didNavigate()
         let end = book.timeline.duration
         position = min(max(seconds, 0), end)
         if timer == 0 { boundary = segment?.end }
@@ -279,7 +284,7 @@ import UIKit
     }
 
     private func commit(_ kind: StopKind) {
-        guard let book = current else { return }
+        guard let book = current, resumeCheckpoint.accepts(position) else { return }
         reader.shelf.places[book.id] = Place(
             revision: book.revision, position: position, saved: Date(), kind: kind,
             finished: position >= book.timeline.duration)
@@ -351,7 +356,7 @@ import UIKit
         reader.shelf.carry = timer
         reader.shelf.stopTime = Date()
         reader.shelf.stopUptime = uptime
-        position = boundary ?? max(0, position - 10)
+        if resumeCheckpoint.accepts(position) { position = boundary ?? max(0, position - 10) }
         pause(kind: timer == 0 ? .exact : .timed)
         slept = true
         move(to: position)

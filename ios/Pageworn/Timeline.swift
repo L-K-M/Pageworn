@@ -130,6 +130,24 @@ enum StopKind: String, Codable {
     case ordinary, timed, exact
 }
 
+/// Automatic rewind is a seek target, not a stop the listener has reached.
+/// Keep the previous place until playback advances or the listener navigates.
+struct ResumeCheckpoint {
+    private var pending: Double?
+
+    mutating func begin(at position: Double, saved: Place?, requested: Double?) {
+        pending = requested == nil && saved?.finished == false ? position : nil
+    }
+
+    mutating func didNavigate() { pending = nil }
+
+    mutating func accepts(_ position: Double) -> Bool {
+        if let pending, position == pending { return false }
+        pending = nil
+        return true
+    }
+}
+
 struct Place: Codable {
     var revision: String
     var position: Double
