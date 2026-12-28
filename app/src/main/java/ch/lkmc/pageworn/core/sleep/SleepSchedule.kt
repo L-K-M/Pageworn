@@ -54,7 +54,8 @@ data class SleepEdge(val atMillis: Long, val turnsOn: Boolean)
  * The schedule's rules in local time. A time that a
  * daylight-saving change skips moves later by the length of the change (02:30 becomes 03:30), and
  * a time it repeats counts once, at its first occurrence. A start that falls at or after its
- * resolved end is skipped, while the end still turns the mode off.
+ * resolved end is skipped, while the end still turns the mode off. A shifted overnight end
+ * cannot turn off the next window if that window has already started.
  */
 object SleepSchedule {
 
@@ -71,8 +72,7 @@ object SleepSchedule {
         return listOf(today.minusDays(1), today)
             .flatMap { day -> edgesOn(day, window, zone) }
             .filter { it.atMillis <= nowMillis }
-            // An overnight window can start exactly when a shifted earlier window ends.
-            .maxWith(compareBy<SleepEdge> { it.atMillis }.thenBy { it.turnsOn })
+            .maxBy { it.atMillis }
     }
 
     /**
@@ -85,19 +85,21 @@ object SleepSchedule {
         return listOf(today.minusDays(1), today, today.plusDays(1), today.plusDays(2))
             .flatMap { day -> edgesOn(day, window, zone) }
             .filter { it.atMillis > nowMillis }
-            // When two edges coincide, predict the same start that latestEdge will apply.
-            .minWithOrNull(compareBy<SleepEdge> { it.atMillis }.thenByDescending { it.turnsOn })
+            .minByOrNull { it.atMillis }
             ?: error("No sleep-schedule edge within two days of $nowMillis for $window")
     }
 
     private fun edgesOn(day: LocalDate, window: SleepWindow, zone: ZoneId): List<SleepEdge> {
         val start = at(day, window.startMinute, zone)
         val end = at(day, window.endMinute, zone)
-        val endOfThisWindow = if (window.startMinute < window.endMinute) end
-            else at(day.plusDays(1), window.endMinute, zone)
+        val overnight = window.startMinute > window.endMinute
+        val endOfThisWindow = if (overnight) at(day.plusDays(1), window.endMinute, zone) else end
+        val startsToday = start < endOfThisWindow
         return buildList {
-            if (start < endOfThisWindow) add(SleepEdge(start, true))
-            add(SleepEdge(end, false))
+            if (startsToday) add(SleepEdge(start, true))
+            // For an overnight window, today's end belongs to yesterday's start.
+            // A spring gap can move it onto or past today's start.
+            if (!overnight || !startsToday || end < start) add(SleepEdge(end, false))
         }
     }
 

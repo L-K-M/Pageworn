@@ -134,6 +134,29 @@ class SleepScheduleTest {
     }
 
     @Test
+    fun aShiftedOvernightEndCannotTurnOffTheWindowThatAlreadyStarted() {
+        val window = SleepWindow(3 * 60, 2 * 60 + 30)
+        val start = millis(2026, 3, 29, 3, 0)
+        val shiftedEnd = millis(2026, 3, 29, 3, 30)
+        val nextEnd = millis(2026, 3, 30, 2, 30)
+
+        assertThat(SleepSchedule.latestEdge(window, shiftedEnd, zone)).isEqualTo(SleepEdge(start, true))
+        assertThat(SleepSchedule.isInside(window, millis(2026, 3, 29, 12, 0), zone)).isTrue()
+        assertThat(SleepSchedule.nextEdge(window, start, zone)).isEqualTo(SleepEdge(nextEnd, false))
+        assertThat(SleepSchedule.isInside(window, nextEnd, zone)).isFalse()
+    }
+
+    @Test
+    fun aShiftedOvernightEndBeforeTheNextStartStillTurnsTheModeOff() {
+        val window = SleepWindow(4 * 60, 2 * 60 + 30)
+        val shiftedEnd = millis(2026, 3, 29, 3, 30)
+
+        assertThat(SleepSchedule.latestEdge(window, shiftedEnd, zone)).isEqualTo(SleepEdge(shiftedEnd, false))
+        assertThat(SleepSchedule.nextEdge(window, shiftedEnd, zone))
+            .isEqualTo(SleepEdge(millis(2026, 3, 29, 4, 0), true))
+    }
+
+    @Test
     fun aRepeatedStartTimeCountsOnceAtItsFirstOccurrence() {
         val window = SleepWindow(2 * 60 + 30, 6 * 60)
 
