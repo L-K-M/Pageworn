@@ -85,7 +85,8 @@ object SleepSchedule {
         return listOf(today.minusDays(1), today, today.plusDays(1), today.plusDays(2))
             .flatMap { day -> edgesOn(day, window, zone) }
             .filter { it.atMillis > nowMillis }
-            .minWithOrNull(compareBy<SleepEdge> { it.atMillis }.thenBy { it.turnsOn })
+            // When two edges coincide, predict the same start that latestEdge will apply.
+            .minWithOrNull(compareBy<SleepEdge> { it.atMillis }.thenByDescending { it.turnsOn })
             ?: error("No sleep-schedule edge within two days of $nowMillis for $window")
     }
 
