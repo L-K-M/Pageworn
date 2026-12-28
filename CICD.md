@@ -5,6 +5,10 @@ Pageworn requires JDK 21, Android SDK platform `android-37.0` and build tools
 `ANDROID_HOME` to the SDK directory or configure `sdk.dir` in `local.properties`.
 Install the APK on Android 12 (API 31) or newer.
 
+**Mac jobs.** GitHub has few Mac machines, so the Mac jobs run only for releases and
+when started by hand (`gh workflow run ios-build.yml --ref <branch>`). On pull requests
+and pushes to `main` they are skipped.
+
 ```sh
 scripts/build.sh
 scripts/build.sh --install

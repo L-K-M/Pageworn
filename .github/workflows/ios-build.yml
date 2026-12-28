@@ -13,6 +13,9 @@ permissions:
 
 jobs:
   ios:
+    # GitHub has few Mac machines. Only releases and runs started by hand use
+    # them: gh workflow run ios-build.yml --ref <branch>
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
