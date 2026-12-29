@@ -26,6 +26,13 @@ class ShakeDetector(
     private var calmUntilMs: Long? = null
     private val joltTimes = ArrayDeque<Long>()
 
+    /** Start with a fresh baseline and keep the quiet period after a completed shake. */
+    fun startSampling() {
+        primed = false
+        lastJoltMs = null
+        joltTimes.clear()
+    }
+
     /**
      * Feeds one acceleration in m/s², taken at [atMs] on a monotonic clock. True when this sample
      * completes a shake.

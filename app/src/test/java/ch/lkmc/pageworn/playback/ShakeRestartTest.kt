@@ -66,6 +66,63 @@ class ShakeRestartTest {
     }
 
     @Test
+    fun movingThePhoneBetweenWaitsDoesNotCountAsAJolt() {
+        waiting = true
+        restart.update()
+        motion.send(0f, 0f, 9.81f, 0)
+        waiting = false
+        restart.update()
+
+        // The phone is face down when the next timer expires ten minutes later.
+        waiting = true
+        restart.update()
+        motion.send(0f, 0f, -9.81f, 600_000)
+        motion.send(25f, 0f, -9.81f, 600_200)
+        motion.send(0f, 0f, -9.81f, 600_260)
+        restart.update()
+        motion.send(25f, 0f, -9.81f, 600_400)
+        motion.send(0f, 0f, -9.81f, 600_460)
+        assertThat(restarts).isEqualTo(0)
+
+        motion.send(25f, 0f, -9.81f, 600_600)
+        assertThat(restarts).isEqualTo(1)
+    }
+
+    @Test
+    fun aNewWaitDropsAnUnfinishedShake() {
+        waiting = true
+        restart.update()
+        motion.send(0f, 0f, 9.81f, 0)
+        motion.send(25f, 0f, 9.81f, 200)
+        motion.send(0f, 0f, 9.81f, 400)
+        waiting = false
+        restart.update()
+
+        waiting = true
+        restart.update()
+        motion.send(0f, 0f, 9.81f, 600)
+        motion.send(25f, 0f, 9.81f, 800)
+        assertThat(restarts).isEqualTo(0)
+    }
+
+    @Test
+    fun aNewWaitKeepsTheQuietPeriodAfterACompleteShake() {
+        waiting = true
+        restart.update()
+        shake(from = 0)
+        assertThat(restarts).isEqualTo(1)
+        waiting = false
+        restart.update()
+
+        waiting = true
+        restart.update()
+        shake(from = 1_000)
+        assertThat(restarts).isEqualTo(1)
+        shake(from = 3_000)
+        assertThat(restarts).isEqualTo(2)
+    }
+
+    @Test
     fun releasingStopsTheWatch() {
         waiting = true
         restart.update()

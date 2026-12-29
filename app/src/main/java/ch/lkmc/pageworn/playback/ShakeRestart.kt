@@ -68,7 +68,12 @@ class ShakeRestart(
         val wanted = armed()
         if (wanted == listening) return
         listening = wanted
-        if (wanted) motion.listen(::sample) else motion.stop()
+        if (wanted) {
+            detector.startSampling()
+            motion.listen(::sample)
+        } else {
+            motion.stop()
+        }
     }
 
     fun release() {
