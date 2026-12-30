@@ -162,6 +162,30 @@ class ProgressOrderTest {
     }
 
     @Test
+    fun a29AChapterChosenAfterTheEndStartsThere() = onMain {
+        val c = connectController(context)
+        c.stopAt(boundary, 208_000)
+        c.play()
+        c.awaitUntil(description = "ended") { playbackState == Player.STATE_ENDED }
+        delay(300)
+        assertThat(stored(boundary).finished).isTrue()
+        val startedAt = coroutineScope {
+            val started = async(start = CoroutineStart.UNDISPATCHED) {
+                container.playbackHub.state.first { it.isPlaying }.positionMs
+            }
+            container.playerConnection.play(boundary, 140_000)
+            withTimeout(10_000) { started.await() }
+        }
+        assertStart(startedAt, 140_000, "chapter at 140 s after the end")
+        c.pause()
+        c.awaitUntil(description = "paused") { !isPlaying }
+        delay(300)
+        assertThat(stored(boundary).finished).isFalse()
+        container.playerConnection.release()
+        c.release()
+    }
+
+    @Test
     fun a29SwitchingAwayFromARestingBookKeepsWhenAndHowItStopped() {
         val orchard = TestApp.publishSingleM4b()
         onMain {
