@@ -225,7 +225,8 @@ class PlaybackController(
             // The next play surfaces a failure again unless the edition was repaired.
             return
         }
-        if (exo.playbackState == Player.STATE_ENDED || book.saved?.finished == true) {
+        // A seek that is still loading has already left the end, so Play starts at its target.
+        if (exo.playbackState == Player.STATE_ENDED || (book.saved?.finished == true && !pendingSeek)) {
             exo.seekTo(0)
             save(0, StopKind.EXACT, finished = false, listened = false)
             startResolved = true

@@ -61,6 +61,7 @@ class SettledPauseTest {
     private val player = ScriptedPlayer()
     private val hub = PlaybackHub()
     private val writes = mutableListOf<Long>()
+    private var savedAsFinished = false
     private lateinit var db: PagewornDatabase
     private lateinit var controller: PlaybackController
 
@@ -88,7 +89,7 @@ class SettledPauseTest {
             sleepSettings = SleepSettingsStore(context, clock),
             clock = clock,
             hub = hub,
-            writer = ProgressWriter { _, _, position, _, _, _, _, _ -> writes += position },
+            writer = ProgressWriter { _, _, position, _, _, _, finished, _ -> writes += position; savedAsFinished = finished },
             items = BookItems(context),
             bookSources = BookMediaSourceFactory(DefaultDataSource.Factory(context)),
             scope = ticks,
@@ -147,6 +148,34 @@ class SettledPauseTest {
         assertThat(writes.last()).isEqualTo(PAUSED_MS)
     }
 
+    @Test
+    fun a29AChapterChosenAfterTheEndStartsThere() {
+        player.playing(controller, atMs = PAUSED_MS)
+        player.ending(controller)
+        assertThat(savedAsFinished).isTrue()
+
+        // The app sends the seek and Play together, so Play comes while the seek is still loading.
+        player.seeking(controller, toMs = CHAPTER_MS)
+        controller.beforePlay()
+        assertThat(player.position).isEqualTo(CHAPTER_MS)
+
+        player.ready(controller)
+        assertThat(writes.last()).isEqualTo(CHAPTER_MS)
+        assertThat(savedAsFinished).isFalse()
+    }
+
+    @Test
+    fun a16PlayAfterTheEndStartsAtTheBeginning() {
+        player.playing(controller, atMs = PAUSED_MS)
+        player.ending(controller)
+
+        controller.beforePlay()
+
+        assertThat(player.position).isEqualTo(0)
+        assertThat(writes.last()).isEqualTo(0)
+        assertThat(savedAsFinished).isFalse()
+    }
+
     private fun tick() {
         ticks.testScheduler.advanceTimeBy(PlaybackController.TICK_MS + 1)
     }
@@ -170,6 +199,7 @@ class SettledPauseTest {
                 "getPlaybackState" -> state
                 "getPlayerError" -> error
                 "getCurrentPosition" -> position
+                "seekTo" -> { position = args[0] as Long; null }
                 "getCurrentMediaItem" -> item
                 "getPlaybackParameters" -> PlaybackParameters.DEFAULT
                 "getPlaybackSuppressionReason" -> Player.PLAYBACK_SUPPRESSION_REASON_NONE
@@ -200,6 +230,19 @@ class SettledPauseTest {
             listener.onPositionDiscontinuity(from, positionInfo(toMs), Player.DISCONTINUITY_REASON_SEEK)
         }
 
+        fun ready(listener: Player.Listener) {
+            state = Player.STATE_READY
+            listener.onPlaybackStateChanged(state)
+        }
+
+        fun ending(listener: Player.Listener) {
+            position = 2 * TRACK_MS
+            audible = false
+            state = Player.STATE_ENDED
+            listener.onPlaybackStateChanged(state)
+            listener.onIsPlayingChanged(false)
+        }
+
         fun failing(listener: Player.Listener) {
             val failure = ExoPlaybackException.createForSource(IOException("unreadable track"), PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)
             error = failure
@@ -215,5 +258,6 @@ class SettledPauseTest {
         const val PAUSED_MS = 30_000L
         const val SETTLED_MS = 30_080L
         const val IN_FAILING_TRACK_MS = 120_000L
+        const val CHAPTER_MS = 140_000L
     }
 }
