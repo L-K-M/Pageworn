@@ -2,6 +2,25 @@ import XCTest
 @testable import Pageworn
 
 final class TimelineTests: XCTestCase {
+    func testAutomaticResumeWaitsForPlaybackOrNavigation() {
+        let now = Date()
+        let saved = Place(revision: "a", position: 115, saved: now.addingTimeInterval(-86400),
+                          kind: .ordinary, finished: false)
+        var checkpoint = ResumeCheckpoint()
+        for _ in 1...3 {
+            checkpoint.begin(at: saved.resume(at: now), saved: saved, requested: nil)
+            XCTAssertFalse(checkpoint.accepts(105)) // play
+            XCTAssertFalse(checkpoint.accepts(105)) // background flush or pause
+        }
+        XCTAssertTrue(checkpoint.accepts(106))
+        XCTAssertTrue(checkpoint.accepts(105))
+        checkpoint.begin(at: 105, saved: saved, requested: nil)
+        checkpoint.didNavigate()
+        XCTAssertTrue(checkpoint.accepts(105))
+        checkpoint.begin(at: 105, saved: saved, requested: 105)
+        XCTAssertTrue(checkpoint.accepts(105))
+    }
+
     private let minute = 60.0
 
     private func marker(_ start: Double, _ end: Double? = nil, _ title: String? = nil) -> Marker {
