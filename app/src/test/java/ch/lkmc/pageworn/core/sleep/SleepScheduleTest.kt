@@ -126,7 +126,34 @@ class SleepScheduleTest {
         val window = SleepWindow(3 * 60 + 15, 2 * 60 + 15)
         val sharedEdge = millis(2026, 3, 29, 3, 15)
 
-        assertThat(SleepSchedule.latestEdge(window, sharedEdge, zone)).isEqualTo(SleepEdge(sharedEdge, true))
+        val upcoming = SleepSchedule.nextEdge(window, sharedEdge - 1, zone)
+        assertThat(upcoming).isEqualTo(SleepEdge(sharedEdge, true))
+        assertThat(SleepSchedule.latestEdge(window, sharedEdge, zone)).isEqualTo(upcoming)
+        assertThat(SleepSchedule.nextEdge(window, sharedEdge, zone))
+            .isEqualTo(SleepEdge(millis(2026, 3, 30, 2, 15), false))
+    }
+
+    @Test
+    fun aShiftedOvernightEndCannotTurnOffTheWindowThatAlreadyStarted() {
+        val window = SleepWindow(3 * 60, 2 * 60 + 30)
+        val start = millis(2026, 3, 29, 3, 0)
+        val shiftedEnd = millis(2026, 3, 29, 3, 30)
+        val nextEnd = millis(2026, 3, 30, 2, 30)
+
+        assertThat(SleepSchedule.latestEdge(window, shiftedEnd, zone)).isEqualTo(SleepEdge(start, true))
+        assertThat(SleepSchedule.isInside(window, millis(2026, 3, 29, 12, 0), zone)).isTrue()
+        assertThat(SleepSchedule.nextEdge(window, start, zone)).isEqualTo(SleepEdge(nextEnd, false))
+        assertThat(SleepSchedule.isInside(window, nextEnd, zone)).isFalse()
+    }
+
+    @Test
+    fun aShiftedOvernightEndBeforeTheNextStartStillTurnsTheModeOff() {
+        val window = SleepWindow(4 * 60, 2 * 60 + 30)
+        val shiftedEnd = millis(2026, 3, 29, 3, 30)
+
+        assertThat(SleepSchedule.latestEdge(window, shiftedEnd, zone)).isEqualTo(SleepEdge(shiftedEnd, false))
+        assertThat(SleepSchedule.nextEdge(window, shiftedEnd, zone))
+            .isEqualTo(SleepEdge(millis(2026, 3, 29, 4, 0), true))
     }
 
     @Test
